@@ -290,9 +290,9 @@ export function buildSafeTransaction(
   };
 }
 
-export function safeTransactionHash(safeTx: SafeTransaction): string {
+export function safeTransactionHash(safeTx: SafeTransaction, safe = BASE_SAFE): string {
   return ethers.utils._TypedDataEncoder.hash(
-    { chainId: BASE_CHAIN_ID, verifyingContract: BASE_SAFE },
+    { chainId: BASE_CHAIN_ID, verifyingContract: safe },
     SAFE_TX_TYPES,
     safeTx
   );
