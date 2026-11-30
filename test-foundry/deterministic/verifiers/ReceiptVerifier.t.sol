@@ -99,6 +99,41 @@ contract ReceiptVerifierTest is Test {
         assertEq(verifier.hashReceiptAttestation(receipt), keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash)));
     }
 
+    /// @dev Pinned to attestation-service's receipt-xmoney-golden.json.
+    function test_ReceiptXMoneyGoldenVector() public {
+        vm.chainId(8453);
+        address verifyingContract = address(0xec317);
+        vm.etch(verifyingContract, address(verifier).code);
+
+        bytes32 method = 0x790dd0cc68b6e7f474649a6c0a5463a964be9d2589e2076b6dc99f5701543f51;
+        bytes32 holdReason = 0x4a228e087d08aae5b5b166d9ddaeb3d92c8eac0ef776c06476b58654ccdadf9d;
+        bytes32[] memory nullifiers = _single(0x7f41ca274ea7dbb288c581e026a4f426b61974a8466f37b62a2d828d6eb5d1b7);
+        assertEq(holdReason, keccak256("peer.receipt-check.xmoney-awaiting-recipient.v1"));
+
+        bytes memory data = abi.encode(method, holdReason, nullifiers);
+        assertEq(
+            data,
+            hex"790dd0cc68b6e7f474649a6c0a5463a964be9d2589e2076b6dc99f5701543f51"
+            hex"4a228e087d08aae5b5b166d9ddaeb3d92c8eac0ef776c06476b58654ccdadf9d"
+            hex"0000000000000000000000000000000000000000000000000000000000000060"
+            hex"0000000000000000000000000000000000000000000000000000000000000001"
+            hex"7f41ca274ea7dbb288c581e026a4f426b61974a8466f37b62a2d828d6eb5d1b7"
+        );
+
+        IReceiptVerifier.ReceiptAttestation memory receipt = IReceiptVerifier.ReceiptAttestation({
+            intentHash: 0x916b80de29b036d8de9764b028e8a8f90e777efc960413fa7fe5aaeb11faffc6,
+            releaseAt: 1_796_039_940,
+            dataHash: keccak256(data),
+            signatures: new bytes[](0),
+            data: data
+        });
+        assertEq(receipt.dataHash, 0x7cacbe9bb4a368ed258c1d14934504464aac3f18f03dc381bf9edff6a11c7c1d);
+        assertEq(
+            ReceiptVerifier(verifyingContract).hashReceiptAttestation(receipt),
+            0xb0cb1d35f4e80d5bf4e72d0cf324ffa56dcdfc495f7578950e1f4849c847ce04
+        );
+    }
+
     /// @dev The signed release time is part of the digest, so a relayer cannot move it.
     function test_HashReceiptAttestationBindsReleaseAt() public view {
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, _single(NULLIFIER));
