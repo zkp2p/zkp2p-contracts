@@ -107,7 +107,7 @@ contract ReceiptVerifierTest is Test {
 
         bytes32 method = 0x790dd0cc68b6e7f474649a6c0a5463a964be9d2589e2076b6dc99f5701543f51;
         bytes32 holdReason = 0x4a228e087d08aae5b5b166d9ddaeb3d92c8eac0ef776c06476b58654ccdadf9d;
-        bytes32[] memory nullifiers = _single(0x7f41ca274ea7dbb288c581e026a4f426b61974a8466f37b62a2d828d6eb5d1b7);
+        bytes32[] memory nullifiers = _single(0x343f37d74a5fda6602182ac86fb03107fb5af60f7f5334fdc47635c4ea581d9a);
         assertEq(holdReason, keccak256("peer.receipt-check.xmoney-awaiting-recipient.v1"));
 
         bytes memory data = abi.encode(method, holdReason, nullifiers);
@@ -117,7 +117,7 @@ contract ReceiptVerifierTest is Test {
             hex"4a228e087d08aae5b5b166d9ddaeb3d92c8eac0ef776c06476b58654ccdadf9d"
             hex"0000000000000000000000000000000000000000000000000000000000000060"
             hex"0000000000000000000000000000000000000000000000000000000000000001"
-            hex"7f41ca274ea7dbb288c581e026a4f426b61974a8466f37b62a2d828d6eb5d1b7"
+            hex"343f37d74a5fda6602182ac86fb03107fb5af60f7f5334fdc47635c4ea581d9a"
         );
 
         IReceiptVerifier.ReceiptAttestation memory receipt = IReceiptVerifier.ReceiptAttestation({
@@ -127,10 +127,10 @@ contract ReceiptVerifierTest is Test {
             signatures: new bytes[](0),
             data: data
         });
-        assertEq(receipt.dataHash, 0x7cacbe9bb4a368ed258c1d14934504464aac3f18f03dc381bf9edff6a11c7c1d);
+        assertEq(receipt.dataHash, 0x0adda92a40b63fe55a3719a302ed41cfbb64efd559b14b974a8c57a44cf4eb22);
         assertEq(
             ReceiptVerifier(verifyingContract).hashReceiptAttestation(receipt),
-            0xb0cb1d35f4e80d5bf4e72d0cf324ffa56dcdfc495f7578950e1f4849c847ce04
+            0x87649b6b9d56124ac5e3796f8affc7a7670e94482b23c6ae90d6cf223153c0ee
         );
     }
 
