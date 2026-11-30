@@ -18,7 +18,7 @@ import {IStakeVaultV2} from "../interfaces/IStakeVaultV2.sol";
  * @title DisputeProtectionPolicyV3
  * @notice Settles OrchestratorV4 payouts against the taker's stake, or defers them, for the signed dispute window.
  * A proven dispute pays the maker only the unpaid share of the release, and an enclave-signed receipt confirmation
- * releases the hold early.
+ * releases the hold early. A depositor can waive their own protection at any time.
  * @dev DisputeProtectionPolicyV2 plus the settled release amount, which makes share disputes possible, and a confirmed
  * releaseAt per protection, which makes it due at min(lock maturity, releaseAt). A share dispute pays the maker's
  * share and relocks the paid remainder until maturity, so the paid part stays disputable; a full dispute stays
@@ -143,7 +143,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         stakeVault.fundLock(_context.recipient, _context.intentHash, _context.netAmount, _maturity(window));
     }
 
-    /* ============ Permissionless Functions ============ */
+    /* ============ Protection Functions ============ */
 
     /// @inheritdoc IDisputeProtectionPolicyV3
     function release(bytes32[] calldata _intentHashes) external override nonReentrant {
@@ -156,6 +156,23 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     function confirmReceipts(IReceiptVerifier.ReceiptAttestation[] calldata _receipts) external override nonReentrant {
         for (uint256 i = 0; i < _receipts.length; i++) {
             _confirmReceipt(_receipts[i]);
+        }
+    }
+
+    /// @inheritdoc IDisputeProtectionPolicyV3
+    function waive(bytes32[] calldata _intentHashes) external override nonReentrant {
+        for (uint256 i = 0; i < _intentHashes.length; i++) {
+            bytes32 intentHash = _intentHashes[i];
+            ProtectionRecord storage protection = protections[intentHash];
+            address depositor = protection.depositor;
+            if (depositor == address(0)) {
+                emit WaiveSkipped(intentHash);
+                continue;
+            }
+            if (msg.sender != depositor) revert UnauthorizedDepositor(intentHash, msg.sender);
+
+            emit ProtectionWaived(intentHash, depositor);
+            _closeAndPay(intentHash, protection.deferredPayout);
         }
     }
 
@@ -262,9 +279,12 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         uint64 dueAt = releaseAt != 0 && releaseAt < maturesAt ? releaseAt : maturesAt;
         if (block.timestamp < dueAt) revert NotMatured(dueAt, uint64(block.timestamp));
 
-        bool deferredPayout = protection.deferredPayout;
+        _closeAndPay(_intentHash, protection.deferredPayout);
+    }
+
+    function _closeAndPay(bytes32 _intentHash, bool _deferredPayout) internal {
         delete protections[_intentHash];
-        if (deferredPayout) {
+        if (_deferredPayout) {
             stakeVault.payOutLock(_intentHash);
         } else {
             stakeVault.unlockStake(_intentHash);

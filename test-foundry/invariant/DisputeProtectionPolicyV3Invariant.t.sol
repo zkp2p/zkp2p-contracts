@@ -19,7 +19,7 @@ import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol
 import {ReceiptVerifier} from "contracts/unifiedVerifier/ReceiptVerifier.sol";
 import {AttestationVerifierMock} from "../mocks/AttestationVerifierMock.sol";
 
-/// @notice Drives DisputeProtectionPolicyV3 through random settlements, share and full disputes, receipts, releases
+/// @notice Drives DisputeProtectionPolicyV3 through random settlements, share and full disputes, receipts, releases, waivers
 /// and time, and keeps ghost accounting of what each protection has paid out.
 contract DisputeProtectionPolicyV3Handler is Test {
     error UnexpectedRevert(bytes reason);
@@ -45,7 +45,7 @@ contract DisputeProtectionPolicyV3Handler is Test {
     mapping(bytes32 => uint256) public originalLock;
     /// @dev Amount the protection has handed out: depositor claims plus releases to the lock owner.
     mapping(bytes32 => uint256) public delivered;
-    /// @dev Set once a share dispute relocked a remainder; that remainder may leave only at maturity or in a dispute.
+    /// @dev Set once a share dispute relocked a remainder; the owner may receive it early only by depositor waiver.
     mapping(bytes32 => bool) public relocked;
 
     constructor() {
@@ -165,6 +165,21 @@ contract DisputeProtectionPolicyV3Handler is Test {
         }
     }
 
+    function waive(uint256 index) external {
+        if (intents.length == 0) return;
+        bytes32 intentHash = intents[index % intents.length];
+        (address owner, uint256 remaining,) = vault.locks(intentHash);
+        uint256 ownerBefore = _ownerValue(owner);
+
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(intentHash));
+
+        // Only the depositor's waiver can deliver a relocked remainder to the owner before maturity.
+        uint256 paid = _ownerValue(owner) - ownerBefore;
+        assertEq(paid, remaining, "waiver did not pay the remaining lock");
+        delivered[intentHash] += paid;
+    }
+
     function warp(uint256 rawSeconds) external {
         vm.warp(block.timestamp + bound(rawSeconds, 1, 20 days));
     }
@@ -281,7 +296,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
 
     function setUp() public {
         handler = new DisputeProtectionPolicyV3Handler();
-        bytes4[] memory selectors = new bytes4[](7);
+        bytes4[] memory selectors = new bytes4[](8);
         selectors[0] = handler.settle.selector;
         selectors[1] = handler.shareDispute.selector;
         selectors[2] = handler.fullDispute.selector;
@@ -289,6 +304,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
         selectors[4] = handler.release.selector;
         selectors[5] = handler.warp.selector;
         selectors[6] = handler.claimDepositorAward.selector;
+        selectors[7] = handler.waive.selector;
         targetSelector(FuzzSelector(address(handler), selectors));
         targetContract(address(handler));
     }

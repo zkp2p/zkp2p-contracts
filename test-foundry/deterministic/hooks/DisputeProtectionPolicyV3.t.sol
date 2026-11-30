@@ -5,6 +5,8 @@ import {Test} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
+import {EscrowV2} from "contracts/EscrowV2.sol";
+import {IEscrowV2} from "contracts/interfaces/IEscrowV2.sol";
 import {DisputeProtectionPolicyV3} from "contracts/hooks/DisputeProtectionPolicyV3.sol";
 import {IDisputeProtectionPolicyV3 as P} from "contracts/interfaces/IDisputeProtectionPolicyV3.sol";
 import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
@@ -28,6 +30,8 @@ contract VaultUnawareRecipient {}
 contract DisputeProtectionPolicyV3Test is Test {
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
     event ProtectionReleased(bytes32 indexed intentHash);
+    event ProtectionWaived(bytes32 indexed intentHash, address indexed depositor);
+    event WaiveSkipped(bytes32 indexed intentHash);
     event DisputeResolved(
         bytes32 indexed intentHash,
         address indexed stakeOwner,
@@ -699,6 +703,211 @@ contract DisputeProtectionPolicyV3Test is Test {
         _assertOpen(ID, false);
         _assertOpen(ID2, true);
         _assertLock(ID2, address(recipient), NET, MATURES_AT);
+        _assertNothingStranded();
+    }
+
+    /* ============ Waiver ============ */
+
+    function test_WaiveBeforeMaturityUnlocksStakeAndPaysDeferredRecipient() public {
+        _settleStaked(ID);
+        _settleDeferred(ID2, RECIPIENT);
+        bytes32[] memory ids = new bytes32[](2);
+        ids[0] = ID;
+        ids[1] = ID2;
+
+        for (uint256 i; i < ids.length; ++i) {
+            vm.expectEmit(true, true, false, true, address(policy));
+            emit ProtectionWaived(ids[i], DEPOSITOR);
+            vm.expectEmit(true, false, false, true, address(policy));
+            emit ProtectionReleased(ids[i]);
+        }
+        vm.prank(DEPOSITOR);
+        policy.waive(ids);
+
+        for (uint256 i; i < ids.length; ++i) {
+            _assertOpen(ids[i], false);
+            _assertLock(ids[i], address(0), 0, 0);
+        }
+        assertEq(vault.freeStake(TAKER), GROSS);
+        assertEq(vault.lockedStake(TAKER), 0);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertEq(vault.stakeBalance(RECIPIENT), 0);
+        assertEq(vault.totalStaked(), GROSS);
+        assertEq(vault.totalClaimable(), 0);
+        _assertNothingStranded();
+    }
+
+    function test_OnlyDepositorCanWaiveDelegatedStakeAndOwnerGetsRemainder() public {
+        address stakeOwner = makeAddr("stake owner");
+        _stake(stakeOwner, GROSS);
+        vm.prank(stakeOwner);
+        vault.setTakerAuthorization(TAKER, true);
+        vm.prank(TAKER);
+        vault.selectStakeOwner(stakeOwner);
+        assertEq(policy.settleIntent(_context(ID, RECIPIENT)), address(0));
+        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _assertLock(ID, stakeOwner, GROSS - 24e6, MATURES_AT);
+
+        address[5] memory callers = [TAKER, RECIPIENT, stakeOwner, policy.owner(), STRANGER];
+        for (uint256 i; i < callers.length; ++i) {
+            vm.expectRevert(abi.encodeWithSelector(P.UnauthorizedDepositor.selector, ID, callers[i]));
+            vm.prank(callers[i]);
+            policy.waive(_ids(ID));
+        }
+
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(ID));
+        _assertOpen(ID, false);
+        _assertLock(ID, address(0), 0, 0);
+        assertEq(vault.freeStake(stakeOwner), GROSS - 24e6);
+        assertEq(vault.stakeBalance(TAKER), 0);
+        assertEq(vault.claimable(DEPOSITOR), 24e6);
+        vm.prank(DEPOSITOR);
+        vault.claim();
+        assertEq(token.balanceOf(DEPOSITOR), 24e6);
+        _assertNothingStranded();
+    }
+
+    function test_ContractDepositorCanWaiveButItsDepositDelegateCannot() public {
+        address delegate = makeAddr("deposit delegate");
+        EscrowV2 escrow = EscrowV2(deployCode("EscrowV2.sol:EscrowV2", abi.encode(
+            address(this), block.chainid, address(orchestrators), address(0), address(this), 0, 3, 1 hours
+        )));
+        IEscrowV2.CreateDepositParams memory params;
+        params.token = token;
+        params.amount = GROSS;
+        params.intentAmountRange = IEscrowV2.Range(1, GROSS);
+        params.delegate = delegate;
+        token.approve(address(escrow), GROSS);
+        uint256 depositId = escrow.depositCounter();
+        escrow.createDeposit(params);
+
+        IEscrowV2.Deposit memory deposit = escrow.getDeposit(depositId);
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.depositor = deposit.depositor;
+        _stake(TAKER, GROSS);
+        policy.settleIntent(context);
+
+        vm.expectRevert(abi.encodeWithSelector(P.UnauthorizedDepositor.selector, ID, delegate));
+        vm.prank(deposit.delegate);
+        policy.waive(_ids(ID));
+        policy.waive(_ids(ID));
+        _assertOpen(ID, false);
+        assertEq(vault.freeStake(TAKER), GROSS);
+    }
+
+    function test_WaiveMixedDepositorsRevertsEarlierPayout() public {
+        _settleDeferred(ID, RECIPIENT);
+        S.SettlementContext memory other = _context(ID2, RECIPIENT);
+        other.depositor = STRANGER;
+        _stake(TAKER, GROSS);
+        policy.settleIntent(other);
+        bytes32[] memory ids = new bytes32[](2);
+        ids[0] = ID;
+        ids[1] = ID2;
+
+        vm.expectRevert(abi.encodeWithSelector(P.UnauthorizedDepositor.selector, ID2, DEPOSITOR));
+        vm.prank(DEPOSITOR);
+        policy.waive(ids);
+        assertEq(policy.getProtection(ID).depositor, DEPOSITOR);
+        assertEq(policy.getProtection(ID2).depositor, STRANGER);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+        _assertLock(ID2, TAKER, GROSS, MATURES_AT);
+        assertEq(token.balanceOf(RECIPIENT), 0);
+        _assertNothingStranded();
+    }
+
+    function test_WaiveSkipsUnknownDisputedJustReleasedAndDuplicateEntries() public {
+        bytes32 disputed = keccak256("disputed");
+        _settleStaked(disputed);
+        policy.submitDispute(_dispute(disputed, 1, USD));
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, RECIPIENT);
+        vm.warp(MATURES_AT);
+        vm.prank(STRANGER);
+        policy.release(_ids(ID));
+
+        bytes32[] memory ids = new bytes32[](5);
+        ids[0] = keccak256("never opened");
+        ids[1] = disputed;
+        ids[2] = ID;
+        ids[3] = ID2;
+        ids[4] = ID2;
+        for (uint256 i; i < 3; ++i) {
+            vm.expectEmit(true, false, false, true, address(policy));
+            emit WaiveSkipped(ids[i]);
+        }
+        vm.expectEmit(true, true, false, true, address(policy));
+        emit ProtectionWaived(ID2, DEPOSITOR);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ProtectionReleased(ID2);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit WaiveSkipped(ID2);
+        vm.prank(DEPOSITOR);
+        policy.waive(ids);
+
+        assertEq(token.balanceOf(RECIPIENT), 2 * NET);
+        assertEq(vault.claimable(DEPOSITOR), GROSS);
+        _assertOpen(ID2, false);
+        _assertNothingStranded();
+    }
+
+    function test_WaiveAfterMaturity() public {
+        _settleStaked(ID);
+        vm.warp(MATURES_AT + 1);
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(ID));
+        _assertOpen(ID, false);
+        assertEq(vault.freeStake(TAKER), GROSS);
+    }
+
+    function test_FailedWaiveRollsBackBatchAndPreservesFullDispute() public {
+        BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
+        _deploy(blacklistToken);
+        _settleStaked(ID);
+        _settleDeferred(ID2, RECIPIENT);
+        blacklistToken.setBlacklisted(RECIPIENT, true);
+        bytes32[] memory ids = new bytes32[](2);
+        ids[0] = ID;
+        ids[1] = ID2;
+        bytes memory beforeProtection = abi.encode(policy.getProtection(ID2));
+
+        vm.expectRevert(bytes(BLACKLISTED));
+        vm.prank(DEPOSITOR);
+        policy.waive(ids);
+        _assertOpen(ID, true);
+        _assertLock(ID, TAKER, GROSS, MATURES_AT);
+        assertEq(vault.freeStake(TAKER), 0);
+        assertEq(abi.encode(policy.getProtection(ID2)), beforeProtection);
+        _assertLock(ID2, RECIPIENT, NET, MATURES_AT);
+        assertEq(token.balanceOf(RECIPIENT), 0);
+
+        policy.submitDispute(_dispute(ID2, 1, USD));
+        assertEq(vault.claimable(DEPOSITOR), NET);
+        _assertOpen(ID2, false);
+        _assertLock(ID2, address(0), 0, 0);
+        _assertNothingStranded();
+    }
+
+    function test_WaivePayoutHookCannotPayTwice() public {
+        PayoutHookTokenMock hookToken = new PayoutHookTokenMock();
+        _deploy(hookToken);
+        ReentrantPayoutRecipientMock recipient = new ReentrantPayoutRecipientMock();
+        _settleDeferred(ID, address(recipient));
+        bytes[] memory payloads = new bytes[](1);
+        payloads[0] = abi.encodeCall(policy.waive, (_ids(ID)));
+        recipient.arm(address(policy), payloads);
+        hookToken.setHookTarget(address(recipient));
+
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(ID));
+        assertEq(recipient.hookCalls(), 1);
+        assertEq(recipient.reentrySuccesses(), 0);
+        assertEq(recipient.failure(0), abi.encodeWithSignature("Error(string)", REENTRANT_CALL));
+        assertEq(hookToken.balanceOf(address(recipient)), NET);
+        assertEq(vault.totalAccounted(), 0);
+        _assertOpen(ID, false);
+        _assertLock(ID, address(0), 0, 0);
         _assertNothingStranded();
     }
 

@@ -216,6 +216,31 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
 
     /* ============ Confirmation ============ */
 
+    function test_WaiveBeforeConfirmedReleaseAtClosesProtectionToLaterEvidence() public {
+        _settleDeferred(ID, RECIPIENT);
+        IReceiptVerifier.ReceiptAttestation[] memory receipts = _batch(_receipt(ID, START + 1 days));
+        policy.confirmReceipts(receipts);
+        assertEq(_releaseAt(ID), START + 1 days);
+        IDisputeVerifier.DisputeAttestation memory dispute = _reversal(ID);
+        (, bytes32 nullifier) = disputeVerifier.verifyDispute(dispute, METHOD);
+
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(ID));
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertFalse(_isOpen(ID));
+        assertEq(_releaseAt(ID), 0);
+        assertFalse(disputes.isNullified(nullifier));
+
+        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
+        policy.submitDispute(dispute);
+        assertFalse(disputes.isNullified(nullifier));
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ReceiptSkipped(ID, P.SkipReason.STALE);
+        policy.confirmReceipts(receipts);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        _assertNothingStranded();
+    }
+
     function test_BatchOfThreeFreshReceiptsConfirmsAll() public {
         _settleStaked(ID);
         _settleDeferred(ID2, RECIPIENT);

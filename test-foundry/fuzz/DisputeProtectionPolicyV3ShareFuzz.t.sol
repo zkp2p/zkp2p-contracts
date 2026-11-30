@@ -91,6 +91,36 @@ contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
         assertEq(token.balanceOf(address(vault)), vault.totalAccounted());
     }
 
+    /// @dev Vary the net-to-gross ratio and claim size; waiving must preserve the maker's award and give
+    /// the entire relocked remainder to the original beneficiary, even when rounding leaves only one unit.
+    function testFuzz_WaivePaysOnlyRelockedRemainder(uint256 rawRelease, uint256 rawLock, uint256 rawClaim, bool deferred)
+        public
+    {
+        uint256 releaseAmount = bound(rawRelease, 2, MAX_RELEASE);
+        uint256 lockAmount = deferred ? bound(rawLock, 2, releaseAmount) : releaseAmount;
+        // Keep at least one unit in the lock after rounding up the maker's share.
+        uint256 claim = bound(rawClaim, 1, releaseAmount - (releaseAmount + lockAmount - 1) / lockAmount);
+        _settle(releaseAmount, lockAmount, deferred);
+        policy.submitDispute(_shareDispute(claim));
+        uint256 award = vault.claimable(DEPOSITOR);
+        assertTrue(policy.getProtection(ID).partiallyDisputed);
+
+        bytes32[] memory ids = new bytes32[](1);
+        ids[0] = ID;
+        vm.prank(DEPOSITOR);
+        policy.waive(ids);
+
+        assertEq(vault.claimable(DEPOSITOR), award);
+        assertEq(token.balanceOf(RECIPIENT), deferred ? lockAmount - award : 0);
+        assertEq(vault.freeStake(TAKER), deferred ? 0 : lockAmount - award);
+        assertEq(vault.stakeBalance(RECIPIENT), 0);
+        (address owner, uint256 remaining,) = vault.locks(ID);
+        assertEq(owner, address(0));
+        assertEq(remaining, 0);
+        assertEq(policy.getProtection(ID).depositor, address(0));
+        assertEq(token.balanceOf(address(vault)), vault.totalAccounted());
+    }
+
     function _settle(uint256 _releaseAmount, uint256 _lockAmount, bool _deferredPayout) internal {
         if (!_deferredPayout) {
             vm.prank(TAKER);

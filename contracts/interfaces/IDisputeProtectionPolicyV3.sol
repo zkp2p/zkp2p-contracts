@@ -30,6 +30,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
 
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
     event ProtectionReleased(bytes32 indexed intentHash);
+    event ProtectionWaived(bytes32 indexed intentHash, address indexed depositor);
+    event WaiveSkipped(bytes32 indexed intentHash);
     event DisputeResolved(bytes32 indexed intentHash, address indexed stakeOwner, address indexed depositor, uint256 compensatedAmount, bytes32 disputeId);
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
     event DisputeVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
@@ -42,6 +44,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     error InvalidContract(address dependency);
     error UnauthorizedOrchestrator(address caller);
     error ProtectionNotFound(bytes32 intentHash);
+    error UnauthorizedDepositor(bytes32 intentHash, address caller);
     /// @dev `maturesAt` is the protection's due time, min(lock maturity, confirmed releaseAt).
     error NotMatured(uint64 maturesAt, uint64 currentTime);
     error InvalidDisputeWindow(uint256 window);
@@ -72,8 +75,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * @notice Records enclave-signed receipt confirmations so their protections release early, and pays out at once
      * each one whose signed releaseAt has passed.
      * @dev Per entry: no open protection emits `ReceiptSkipped(STALE)`; a partially disputed one emits
-     * `ReceiptSkipped(PARTIALLY_DISPUTED)`, because its remainder releases only at maturity and a receipt signed before
-     * the dispute could otherwise be replayed; one already holding a releaseAt emits `ReceiptSkipped(ALREADY_CONFIRMED)`.
+     * `ReceiptSkipped(PARTIALLY_DISPUTED)`, so a receipt signed before the dispute cannot release the remainder;
+     * one already holding a releaseAt emits `ReceiptSkipped(ALREADY_CONFIRMED)`.
      * Skipped entries are not verified, so a skip is not evidence of anything. Otherwise the
      * receipt is verified against the protection's payment method, and an invalid signature, a wrong method or an
      * unbound payment reverts the whole call. A due payout the vault cannot make keeps the releaseAt and emits
@@ -82,6 +85,16 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * @param _receipts Signed receipt confirmations, one per protected intent.
      */
     function confirmReceipts(IReceiptVerifier.ReceiptAttestation[] calldata _receipts) external;
+
+    /**
+     * @notice Irreversibly gives up the caller's own dispute protection. Immediately unlocks the remaining stake
+     * for its owner or transfers the remaining deferred payout to its recipient, regardless of maturity or releaseAt.
+     * @dev Existing depositor claims remain claimable. Waiving consumes no dispute nullifier, and evidence filed
+     * later reverts with `ProtectionNotFound`. Closed or unknown entries emit `WaiveSkipped`. An open entry belonging
+     * to another depositor or a failed vault payout reverts the entire batch.
+     * @param _intentHashes Protected intents to waive.
+     */
+    function waive(bytes32[] calldata _intentHashes) external;
 
     /**
      * @notice Resolves valid dispute evidence into an immediately claimable depositor award.
