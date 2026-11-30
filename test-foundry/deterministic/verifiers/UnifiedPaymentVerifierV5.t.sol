@@ -212,11 +212,12 @@ contract UnifiedPaymentVerifierV5Test is Test {
         bytes memory settlementData = abi.encode(uint256(14 days), holdReason);
         uint256 releaseAmount = 1_000_000;
         bytes32 paymentKey = keccak256(abi.encodePacked(payment.method, payment.paymentId));
-        bytes32 settledKey = _evidenceNullifier(payment, snapshot, settlementData, releaseAmount);
-        assertEq(settledKey, 0x343f37d74a5fda6602182ac86fb03107fb5af60f7f5334fdc47635c4ea581d9a);
+        bytes32[] memory paymentIdKeys = _nullifiers(paymentKey);
+        bytes32 settledKey = _evidenceNullifier(payment, snapshot, settlementData, releaseAmount, paymentIdKeys);
+        assertEq(settledKey, 0xe111f2654045cf22ac68dffc82c3011c31a3a6e59956fd3572340462a73c35ca);
 
         _registerXMoneyIntent(snapshot);
-        bytes memory data = abi.encode(payment, snapshot, settlementData, _nullifiers(paymentKey, settledKey));
+        bytes memory data = abi.encode(payment, snapshot, settlementData, _appendEvidenceKey(paymentIdKeys, settledKey));
         _verify(intentHash, _sign(intentHash, releaseAmount, data, WITNESS_KEY));
         assertEq(nullifierRegistry.intentHashByNullifier(paymentKey), intentHash);
         assertEq(nullifierRegistry.intentHashByNullifier(settledKey), intentHash);
@@ -239,10 +240,11 @@ contract UnifiedPaymentVerifierV5Test is Test {
         (bytes32 disputeId,) = disputes.verifyDispute(dispute, payment.method);
         assertEq(disputeId, details.disputeId);
 
-        for (uint256 i = 0; i < 3; ++i) {
+        for (uint256 i = 0; i < 4; ++i) {
             (payment, snapshot) = _xMoneyEvidenceFixture();
             uint256 otherAmount = releaseAmount;
-            string memory reason;
+            bytes32[] memory otherIdKeys = paymentIdKeys;
+            string memory reason = "Nullifier has already been used";
             if (i == 0) {
                 payment.payeeId = keccak256("other-payee");
                 snapshot.payeeDetails = payment.payeeId;
@@ -250,13 +252,15 @@ contract UnifiedPaymentVerifierV5Test is Test {
             } else if (i == 1) {
                 snapshot.owner = address(5);
                 reason = "UPV: Snapshot owner mismatch";
-            } else {
+            } else if (i == 2) {
                 otherAmount += 1;
-                reason = "Nullifier has already been used";
+            } else {
+                bytes32 extraKey = keccak256(abi.encodePacked(payment.method, keccak256("additional-payment-id")));
+                otherIdKeys = _nullifiers(paymentKey, extraKey);
             }
-            bytes32 otherKey = _evidenceNullifier(payment, snapshot, settlementData, otherAmount);
+            bytes32 otherKey = _evidenceNullifier(payment, snapshot, settlementData, otherAmount, otherIdKeys);
             assertNotEq(otherKey, settledKey);
-            data = abi.encode(payment, snapshot, settlementData, _nullifiers(paymentKey, otherKey));
+            data = abi.encode(payment, snapshot, settlementData, _appendEvidenceKey(otherIdKeys, otherKey));
             bytes memory otherProof = _sign(intentHash, otherAmount, data, WITNESS_KEY);
             vm.expectRevert(bytes(reason));
             _verify(intentHash, otherProof);
@@ -601,10 +605,24 @@ contract UnifiedPaymentVerifierV5Test is Test {
         IPaymentVerifierV2.PaymentDetails memory payment,
         IPaymentVerifierV2.IntentSnapshot memory snapshot,
         bytes memory settlementData,
-        uint256 releaseAmount
+        uint256 releaseAmount,
+        bytes32[] memory paymentIdKeys
     ) internal pure returns (bytes32) {
         bytes32 fieldsHash = keccak256(abi.encode(payment, snapshot, settlementData));
-        return keccak256(abi.encode(keccak256("peer.payment-evidence.v1"), releaseAmount, fieldsHash));
+        bytes32 idKeysHash = keccak256(abi.encode(paymentIdKeys));
+        return keccak256(abi.encode(keccak256("peer.payment-evidence.v1"), releaseAmount, fieldsHash, idKeysHash));
+    }
+
+    function _appendEvidenceKey(bytes32[] memory paymentIdKeys, bytes32 evidenceKey)
+        internal
+        pure
+        returns (bytes32[] memory keys)
+    {
+        keys = new bytes32[](paymentIdKeys.length + 1);
+        for (uint256 i = 0; i < paymentIdKeys.length; ++i) {
+            keys[i] = paymentIdKeys[i];
+        }
+        keys[paymentIdKeys.length] = evidenceKey;
     }
 
     function _xMoneyEvidenceFixture()
