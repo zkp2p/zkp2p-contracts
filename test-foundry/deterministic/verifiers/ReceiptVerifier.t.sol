@@ -20,6 +20,7 @@ contract ReceiptVerifierTest is Test {
     event AttestationVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
 
     bytes32 internal constant METHOD = keccak256("method");
+    bytes32 internal constant REASON = keccak256("hold");
     bytes32 internal constant INTENT = keccak256("intent");
     bytes32 internal constant NULLIFIER = keccak256("payment-nullifier");
     bytes32 internal constant UNRELATED_NULLIFIER = keccak256("unrelated-nullifier");
@@ -47,7 +48,7 @@ contract ReceiptVerifierTest is Test {
     function test_VerifyReceiptReturnsSignedReleaseAt() public {
         nullifierRegistry.addNullifier(NULLIFIER, INTENT);
 
-        assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, _single(NULLIFIER)), METHOD), RELEASE_AT);
+        assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, _single(NULLIFIER)), METHOD, REASON), RELEASE_AT);
     }
 
     /// @dev A receipt may carry a release time already in the past; the policy pays such a protection at once.
@@ -56,7 +57,7 @@ contract ReceiptVerifierTest is Test {
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, _single(NULLIFIER));
         receipt.releaseAt = 1;
 
-        assertEq(verifier.verifyReceipt(receipt, METHOD), 1);
+        assertEq(verifier.verifyReceipt(receipt, METHOD, REASON), 1);
     }
 
     function test_VerifyReceiptForwardsDigestSignaturesAndDataToAttestationVerifier() public {
@@ -70,7 +71,7 @@ contract ReceiptVerifierTest is Test {
             address(attestationVerifier),
             abi.encodeCall(IAttestationVerifier.verify, (expectedDigest, receipt.signatures, receipt.data))
         );
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     function test_HashReceiptAttestationMatchesEip712Digest() public view {
@@ -113,7 +114,7 @@ contract ReceiptVerifierTest is Test {
         nullifierRegistry.addNullifier(NULLIFIER, INTENT);
 
         assertEq(
-            verifier.verifyReceipt(_receipt(INTENT, METHOD, _pair(UNRELATED_NULLIFIER, NULLIFIER)), METHOD), RELEASE_AT
+            verifier.verifyReceipt(_receipt(INTENT, METHOD, _pair(UNRELATED_NULLIFIER, NULLIFIER)), METHOD, REASON), RELEASE_AT
         );
     }
 
@@ -122,7 +123,7 @@ contract ReceiptVerifierTest is Test {
         bytes32[] memory candidates = new bytes32[](3);
         for (uint256 index; index < candidates.length; ++index) {
             candidates[index] = NULLIFIER;
-            assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, candidates), METHOD), RELEASE_AT);
+            assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, candidates), METHOD, REASON), RELEASE_AT);
             candidates[index] = UNRELATED_NULLIFIER;
         }
     }
@@ -130,7 +131,7 @@ contract ReceiptVerifierTest is Test {
     function test_VerifyReceiptResolvesPaymentsSettledBeforeCutover() public {
         predecessor.addNullifier(NULLIFIER, INTENT);
 
-        assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, _single(NULLIFIER)), METHOD), RELEASE_AT);
+        assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, _single(NULLIFIER)), METHOD, REASON), RELEASE_AT);
     }
 
     function test_VerifyReceiptRejectsThreeCandidatesWithNoneBound() public {
@@ -142,7 +143,7 @@ contract ReceiptVerifierTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, INTENT, candidates[0])
         );
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     /// @dev The revert names the first candidate.
@@ -153,7 +154,7 @@ contract ReceiptVerifierTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, INTENT, UNRELATED_NULLIFIER)
         );
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     function test_VerifyReceiptRejectsPaymentBoundToAnotherIntent() public {
@@ -161,20 +162,20 @@ contract ReceiptVerifierTest is Test {
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, _single(NULLIFIER));
 
         vm.expectRevert(abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, INTENT, NULLIFIER));
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     /// @dev An unused or zero nullifier resolves to the zero intent, so a zero intent hash must never count as bound.
     function test_VerifyReceiptRejectsZeroIntentHash() public {
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(bytes32(0), METHOD, _single(NULLIFIER));
         vm.expectRevert(abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, bytes32(0), NULLIFIER));
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
 
         receipt = _receipt(bytes32(0), METHOD, _single(bytes32(0)));
         vm.expectRevert(
             abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, bytes32(0), bytes32(0))
         );
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     function test_VerifyReceiptRejectsAnEmptyCandidateSet() public {
@@ -182,7 +183,7 @@ contract ReceiptVerifierTest is Test {
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, new bytes32[](0));
 
         vm.expectRevert(IReceiptVerifier.NoNullifierCandidates.selector);
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     /* ============ Attestation ============ */
@@ -191,10 +192,10 @@ contract ReceiptVerifierTest is Test {
         nullifierRegistry.addNullifier(NULLIFIER, INTENT);
         nullifierRegistry.addNullifier(UNRELATED_NULLIFIER, INTENT);
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, _single(NULLIFIER));
-        receipt.data = abi.encode(METHOD, _single(UNRELATED_NULLIFIER));
+        receipt.data = abi.encode(METHOD, REASON, _single(UNRELATED_NULLIFIER));
 
         vm.expectRevert(IReceiptVerifier.InvalidAttestation.selector);
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     function test_VerifyReceiptRejectsTamperedDataHash() public {
@@ -203,7 +204,7 @@ contract ReceiptVerifierTest is Test {
         receipt.dataHash = keccak256("tampered");
 
         vm.expectRevert(IReceiptVerifier.InvalidAttestation.selector);
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     function test_VerifyReceiptRejectsMethodMismatch() public {
@@ -211,7 +212,24 @@ contract ReceiptVerifierTest is Test {
         IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, keccak256("wrong"), _single(NULLIFIER));
 
         vm.expectRevert(IReceiptVerifier.InvalidAttestation.selector);
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
+    }
+
+    function test_VerifyReceiptRejectsMissingStoredReason() public {
+        nullifierRegistry.addNullifier(NULLIFIER, INTENT);
+        IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, _single(NULLIFIER));
+
+        vm.expectRevert(IReceiptVerifier.MissingHoldReason.selector);
+        verifier.verifyReceipt(receipt, METHOD, bytes32(0));
+    }
+
+    function test_VerifyReceiptRejectsReasonMismatch() public {
+        nullifierRegistry.addNullifier(NULLIFIER, INTENT);
+        IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, _single(NULLIFIER));
+        bytes32 storedReason = keccak256("other hold");
+
+        vm.expectRevert(abi.encodeWithSelector(IReceiptVerifier.HoldReasonMismatch.selector, storedReason, REASON));
+        verifier.verifyReceipt(receipt, METHOD, storedReason);
     }
 
     /// @dev Zero means "no early release" on the policy, so a signed zero is malformed.
@@ -221,7 +239,7 @@ contract ReceiptVerifierTest is Test {
         receipt.releaseAt = 0;
 
         vm.expectRevert(IReceiptVerifier.InvalidAttestation.selector);
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     function test_VerifyReceiptRejectsSignatureFailure() public {
@@ -230,7 +248,7 @@ contract ReceiptVerifierTest is Test {
         attestationVerifier.setResult(false);
 
         vm.expectRevert(IReceiptVerifier.AttestationVerificationFailed.selector);
-        verifier.verifyReceipt(receipt, METHOD);
+        verifier.verifyReceipt(receipt, METHOD, REASON);
     }
 
     /* ============ Domain separation from disputes ============ */
@@ -255,10 +273,10 @@ contract ReceiptVerifierTest is Test {
 
         receipt.signatures = _signatures(disputeSignature);
         vm.expectRevert(bytes(NOT_ENOUGH_SIGNATURES));
-        receipts.verifyReceipt(receipt, METHOD);
+        receipts.verifyReceipt(receipt, METHOD, REASON);
 
         receipt.signatures = _signatures(receiptSignature);
-        assertEq(receipts.verifyReceipt(receipt, METHOD), RELEASE_AT);
+        assertEq(receipts.verifyReceipt(receipt, METHOD, REASON), RELEASE_AT);
 
         bytes memory disputeData = abi.encode(
             IDisputeVerifier.DisputeDetails(METHOD, keccak256("payment"), keccak256("dispute"), 100, keccak256("USD")),
@@ -332,7 +350,7 @@ contract ReceiptVerifierTest is Test {
         pure
         returns (IReceiptVerifier.ReceiptAttestation memory)
     {
-        bytes memory data = abi.encode(paymentMethod, candidates);
+        bytes memory data = abi.encode(paymentMethod, REASON, candidates);
         return IReceiptVerifier.ReceiptAttestation({
             intentHash: intentHash, releaseAt: RELEASE_AT, dataHash: keccak256(data), signatures: new bytes[](0), data: data
         });

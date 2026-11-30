@@ -220,11 +220,23 @@ contract DisputeProtectionPolicyV3Test is Test {
         (bool success, bytes memory returned) =
             address(policy).staticcall(abi.encodeWithSignature("getProtection(bytes32)", ID));
         assertTrue(success);
-        assertEq(returned.length, 6 * 32);
+        assertEq(returned.length, 7 * 32);
         (address depositor, bool deferredPayout, bytes32 paymentMethod) = abi.decode(returned, (address, bool, bytes32));
         assertEq(depositor, DEPOSITOR);
         assertTrue(deferredPayout);
         assertEq(paymentMethod, METHOD);
+    }
+
+    function test_IncompleteSecondWordStoresZeroReason() public {
+        bytes memory partialReason;
+        for (uint256 length = 1; length < 32; ++length) {
+            partialReason = bytes.concat(partialReason, hex"ff");
+            bytes32 id = bytes32(length);
+            S.SettlementContext memory context = _context(id, RECIPIENT);
+            context.settlementData = bytes.concat(abi.encode(uint256(WINDOW)), partialReason);
+            assertEq(policy.settleIntent(context), address(vault));
+            assertEq(policy.getProtection(id).holdReason, bytes32(0));
+        }
     }
 
     function test_SettlementZeroWindowCreatesNoRecord() public {

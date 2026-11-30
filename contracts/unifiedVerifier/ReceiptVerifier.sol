@@ -17,7 +17,8 @@ import {IReceiptVerifier} from "../interfaces/IReceiptVerifier.sol";
  * @dev Receipts have their own EIP-712 domain and type, so a dispute signature can never verify as a receipt or the
  * reverse, even though the same witness signs both. Swapping this verifier rotates the domain (it binds this
  * contract's address), which invalidates signed-but-unsubmitted confirmations.
- * @dev Evidence data is `abi.encode(bytes32 paymentMethod, bytes32[] nullifiers)`. `nullifiers` is a candidate set
+ * @dev Evidence data is `abi.encode(bytes32 paymentMethod, bytes32 holdReason, bytes32[] nullifiers)`. The signed
+ * reason must match the nonzero reason on the settled protection. `nullifiers` is a candidate set
  * with DisputeVerifierV2's rule: the receipt binds to the intent when any candidate is bound to it in the registry,
  * which reads through to its predecessor for payments settled before the cutover. Duplicates cost only a repeated
  * lookup, and a zero entry never matches because the intent hash must be nonzero.
@@ -56,7 +57,7 @@ contract ReceiptVerifier is IReceiptVerifier, Ownable2Step, EIP712 {
     /* ============ External Functions ============ */
 
     /// @inheritdoc IReceiptVerifier
-    function verifyReceipt(ReceiptAttestation calldata _attestation, bytes32 _paymentMethod)
+    function verifyReceipt(ReceiptAttestation calldata _attestation, bytes32 _paymentMethod, bytes32 _holdReason)
         external
         view
         override
@@ -66,8 +67,11 @@ contract ReceiptVerifier is IReceiptVerifier, Ownable2Step, EIP712 {
             revert InvalidAttestation();
         }
 
-        (bytes32 paymentMethod, bytes32[] memory nullifiers) = abi.decode(_attestation.data, (bytes32, bytes32[]));
+        (bytes32 paymentMethod, bytes32 signedReason, bytes32[] memory nullifiers) =
+            abi.decode(_attestation.data, (bytes32, bytes32, bytes32[]));
         if (paymentMethod != _paymentMethod) revert InvalidAttestation();
+        if (_holdReason == bytes32(0)) revert MissingHoldReason();
+        if (signedReason != _holdReason) revert HoldReasonMismatch(_holdReason, signedReason);
         if (nullifiers.length == 0) revert NoNullifierCandidates();
 
         bytes32 digest = _hashTypedDataV4(_receiptStructHash(_attestation));

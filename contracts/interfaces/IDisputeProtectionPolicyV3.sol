@@ -19,6 +19,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         uint64 releaseAt;         // confirmed early-release time; zero until a receipt is confirmed
         uint256 releaseAmount;    // settled release amount; the unit of a share dispute's claim
         bool partiallyDisputed;   // a share dispute paid the maker and relocked the remainder until maturity
+        bytes32 holdReason;       // opaque second settlement word; zero disables receipt confirmation
     }
 
     /// @notice Why `confirmReceipts` skipped an entry instead of confirming it. Skipped entries are not verified.
@@ -78,9 +79,9 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * `ReceiptSkipped(PARTIALLY_DISPUTED)`, so a receipt signed before the dispute cannot release the remainder;
      * one already holding a releaseAt emits `ReceiptSkipped(ALREADY_CONFIRMED)`.
      * Skipped entries are not verified, so a skip is not evidence of anything. Otherwise the
-     * receipt is verified against the protection's payment method, and an invalid signature, a wrong method or an
-     * unbound payment reverts the whole call. A due payout the vault cannot make keeps the releaseAt and emits
-     * `ReceiptPayoutFailed` instead of reverting. A confirmed receipt never blocks a dispute.
+     * receipt must match the protection's payment method and nonzero hold reason. An invalid receipt, including
+     * one for a protection without a reason, reverts the whole call. A due payout the vault cannot make keeps the
+     * releaseAt and emits `ReceiptPayoutFailed` instead of reverting. A confirmed receipt never blocks a dispute.
      * Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _receipts Signed receipt confirmations, one per protected intent.
      */

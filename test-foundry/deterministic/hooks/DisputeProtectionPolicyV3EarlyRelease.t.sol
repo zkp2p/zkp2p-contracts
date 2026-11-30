@@ -47,6 +47,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     uint256 internal constant WITNESS_KEY = 0xA11CE;
     uint256 internal constant IMPOSTOR_KEY = 0xBAD;
     bytes32 internal constant METHOD = keccak256("venmo");
+    bytes32 internal constant REASON = keccak256("hold");
     bytes32 internal constant SHARE = keccak256("PEER_RELEASE_SHARE");
     bytes32 internal constant ID = keccak256("intent");
     bytes32 internal constant ID2 = keccak256("second");
@@ -99,7 +100,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
 
     function _context(bytes32 id, address recipient) internal view returns (S.SettlementContext memory) {
         return S.SettlementContext(
-            id, address(token), TAKER, recipient, DEPOSITOR, METHOD, GROSS, NET, abi.encode(uint256(WINDOW))
+            id, address(token), TAKER, recipient, DEPOSITOR, METHOD, GROSS, NET, abi.encode(uint256(WINDOW), REASON)
         );
     }
 
@@ -118,11 +119,14 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     }
 
     function _settleDeferred(bytes32 id, address recipient) internal {
-        S.SettlementContext memory context = _context(id, recipient);
+        _settleDeferred(_context(id, recipient));
+    }
+
+    function _settleDeferred(S.SettlementContext memory context) internal {
         assertEq(policy.settleIntent(context), address(vault));
         token.transfer(address(vault), NET);
         policy.onDeferredPayoutFunded(context);
-        payments.addNullifier(_nullifier(id), id);
+        payments.addNullifier(_nullifier(context.intentHash), context.intentHash);
     }
 
     function _nullifier(bytes32 id) internal pure returns (bytes32) {
@@ -136,17 +140,17 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     }
 
     function _receipt(bytes32 id, uint64 releaseAt) internal view returns (IReceiptVerifier.ReceiptAttestation memory) {
-        return _receipt(id, releaseAt, METHOD, _nullifier(id), WITNESS_KEY);
+        return _receipt(id, releaseAt, METHOD, REASON, _nullifier(id), WITNESS_KEY);
     }
 
-    function _receipt(bytes32 id, uint64 releaseAt, bytes32 method, bytes32 nullifier, uint256 key)
+    function _receipt(bytes32 id, uint64 releaseAt, bytes32 method, bytes32 reason, bytes32 nullifier, uint256 key)
         internal
         view
         returns (IReceiptVerifier.ReceiptAttestation memory receipt)
     {
         bytes32[] memory candidates = new bytes32[](1);
         candidates[0] = nullifier;
-        bytes memory data = abi.encode(method, candidates);
+        bytes memory data = abi.encode(method, reason, candidates);
         receipt = IReceiptVerifier.ReceiptAttestation({
             intentHash: id, releaseAt: releaseAt, dataHash: keccak256(data), signatures: new bytes[](0), data: data
         });
@@ -215,6 +219,73 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     }
 
     /* ============ Confirmation ============ */
+
+    function test_WindowOnlyHoldRejectsEvenASignedZeroReason() public {
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.settlementData = abi.encode(uint256(WINDOW));
+        _settleDeferred(context);
+        assertEq(policy.getProtection(ID).holdReason, bytes32(0));
+
+        IReceiptVerifier.ReceiptAttestation[] memory receipts =
+            _batch(_receipt(ID, START, METHOD, bytes32(0), _nullifier(ID), WITNESS_KEY));
+        vm.expectRevert(IReceiptVerifier.MissingHoldReason.selector);
+        policy.confirmReceipts(receipts);
+        assertTrue(_isOpen(ID));
+        assertEq(_releaseAt(ID), 0);
+        assertEq(token.balanceOf(RECIPIENT), 0);
+    }
+
+    function test_MatchingReasonConfirmsWithTrailingSettlementFieldsAndKeepsGetterPrefix() public {
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.settlementData = abi.encode(uint256(WINDOW), REASON, keccak256("extra"), bytes("more"));
+        _settleDeferred(context);
+        uint64 releaseAt = START + 1 days;
+        policy.confirmReceipts(_batch(_receipt(ID, releaseAt)));
+
+        (bool success, bytes memory result) = address(policy).staticcall(abi.encodeCall(policy.getProtection, (ID)));
+        assertTrue(success);
+        assertEq(result, abi.encode(DEPOSITOR, true, METHOD, releaseAt, GROSS, false, REASON));
+    }
+
+    function test_AnotherSignedReasonForSamePaymentRollsBackEarlierPayout() public {
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, RECIPIENT);
+        bytes32 otherReason = keccak256("other hold");
+        IReceiptVerifier.ReceiptAttestation[] memory receipts = new IReceiptVerifier.ReceiptAttestation[](2);
+        receipts[0] = _receipt(ID, START);
+        receipts[1] = _receipt(ID2, START, METHOD, otherReason, _nullifier(ID2), WITNESS_KEY);
+
+        vm.expectRevert(abi.encodeWithSelector(IReceiptVerifier.HoldReasonMismatch.selector, REASON, otherReason));
+        policy.confirmReceipts(receipts);
+        assertTrue(_isOpen(ID));
+        assertTrue(_isOpen(ID2));
+        assertEq(_releaseAt(ID), 0);
+        assertEq(_releaseAt(ID2), 0);
+        assertEq(token.balanceOf(RECIPIENT), 0);
+    }
+
+    function test_FailedDuePayoutRestoresWholeRecordWithConfirmedTime() public {
+        BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
+        _deploy(blacklistToken);
+        _settleDeferred(ID, RECIPIENT);
+        blacklistToken.setBlacklisted(RECIPIENT, true);
+        P.Protection memory expected = policy.getProtection(ID);
+        assertEq(expected.holdReason, REASON);
+        expected.releaseAt = START;
+
+        policy.confirmReceipts(_batch(_receipt(ID, START)));
+
+        assertEq(abi.encode(policy.getProtection(ID)), abi.encode(expected));
+    }
+
+    function test_ShareDisputeRetainsSettledReason() public {
+        _settleDeferred(ID, RECIPIENT);
+        policy.submitDispute(_dispute(ID, 24e6));
+
+        P.Protection memory remainder = policy.getProtection(ID);
+        assertTrue(remainder.partiallyDisputed);
+        assertEq(remainder.holdReason, REASON);
+    }
 
     function test_WaiveBeforeConfirmedReleaseAtClosesProtectionToLaterEvidence() public {
         _settleDeferred(ID, RECIPIENT);
@@ -448,7 +519,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         _settleDeferred(ID2, RECIPIENT);
         IReceiptVerifier.ReceiptAttestation[] memory receipts = new IReceiptVerifier.ReceiptAttestation[](2);
         receipts[0] = _receipt(ID, START);
-        receipts[1] = _receipt(ID2, START, METHOD, _nullifier(ID2), IMPOSTOR_KEY);
+        receipts[1] = _receipt(ID2, START, METHOD, REASON, _nullifier(ID2), IMPOSTOR_KEY);
 
         vm.expectRevert(bytes(NOT_ENOUGH_SIGNATURES));
         policy.confirmReceipts(receipts);
@@ -462,7 +533,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         _settleDeferred(ID2, RECIPIENT);
         IReceiptVerifier.ReceiptAttestation[] memory receipts = new IReceiptVerifier.ReceiptAttestation[](2);
         receipts[0] = _receipt(ID, START + 1 days);
-        receipts[1] = _receipt(ID2, START + 1 days, keccak256("wise"), _nullifier(ID2), WITNESS_KEY);
+        receipts[1] = _receipt(ID2, START + 1 days, keccak256("wise"), REASON, _nullifier(ID2), WITNESS_KEY);
 
         vm.expectRevert(IReceiptVerifier.InvalidAttestation.selector);
         policy.confirmReceipts(receipts);
@@ -474,7 +545,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         _settleDeferred(ID2, RECIPIENT);
         IReceiptVerifier.ReceiptAttestation[] memory receipts = new IReceiptVerifier.ReceiptAttestation[](2);
         receipts[0] = _receipt(ID, START + 1 days);
-        receipts[1] = _receipt(ID2, START + 1 days, METHOD, _nullifier(ID), WITNESS_KEY);
+        receipts[1] = _receipt(ID2, START + 1 days, METHOD, REASON, _nullifier(ID), WITNESS_KEY);
 
         vm.expectRevert(abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, ID2, _nullifier(ID)));
         policy.confirmReceipts(receipts);

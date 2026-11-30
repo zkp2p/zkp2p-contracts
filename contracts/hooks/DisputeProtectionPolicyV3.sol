@@ -18,7 +18,8 @@ import {IStakeVaultV2} from "../interfaces/IStakeVaultV2.sol";
  * @title DisputeProtectionPolicyV3
  * @notice Settles OrchestratorV4 payouts against the taker's stake, or defers them, for the signed dispute window.
  * A proven dispute pays the maker only the unpaid share of the release, and an enclave-signed receipt confirmation
- * releases the hold early. A depositor can waive their own protection at any time.
+ * releases the hold early when it matches the signed, nonzero hold reason recorded at settlement. A depositor can
+ * waive their own protection at any time.
  * @dev DisputeProtectionPolicyV2 plus the settled release amount, which makes share disputes possible, and a confirmed
  * releaseAt per protection, which makes it due at min(lock maturity, releaseAt). A share dispute pays the maker's
  * share and relocks the paid remainder until maturity, so the paid part stays disputable; a full dispute stays
@@ -37,6 +38,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         uint64 releaseAt;
         bytes32 paymentMethod;
         uint256 releaseAmount;
+        bytes32 holdReason;
     }
 
     /* ============ Constants ============ */
@@ -110,7 +112,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /* ============ Lifecycle Functions ============ */
 
     /// @inheritdoc IIntentSettlementPolicy
-    /// @dev settlementData is abi.encode(uint256 disputeWindow). Zero windows and non-stake tokens pay now.
+    /// @dev The first signed word is the dispute window. If a complete second word is present, it is the opaque
+    /// hold reason. Later bytes are ignored. Zero windows and non-stake tokens pay now.
     function settleIntent(SettlementContext calldata _context)
         external override onlyOrchestrator returns (address deferralVault)
     {
@@ -127,7 +130,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             partiallyDisputed: false,
             releaseAt: 0,
             paymentMethod: _context.paymentMethod,
-            releaseAmount: _context.releaseAmount
+            releaseAmount: _context.releaseAmount,
+            holdReason: _context.settlementData.length >= 64 ? bytes32(_context.settlementData[32:64]) : bytes32(0)
         });
         if (staked) {
             stakeVault.lockStake(stakeOwner, _context.intentHash, _context.releaseAmount, _maturity(uint64(window)));
@@ -264,7 +268,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             paymentMethod: protection.paymentMethod,
             releaseAt: protection.releaseAt,
             releaseAmount: protection.releaseAmount,
-            partiallyDisputed: protection.partiallyDisputed
+            partiallyDisputed: protection.partiallyDisputed,
+            holdReason: protection.holdReason
         });
     }
 
@@ -310,7 +315,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             return;
         }
 
-        uint64 releaseAt = receiptVerifier.verifyReceipt(_receipt, protection.paymentMethod);
+        uint64 releaseAt = receiptVerifier.verifyReceipt(_receipt, protection.paymentMethod, protection.holdReason);
         emit ReceiptConfirmed(intentHash, releaseAt);
         if (block.timestamp >= releaseAt) {
             if (_tryPayOut(intentHash)) return;
