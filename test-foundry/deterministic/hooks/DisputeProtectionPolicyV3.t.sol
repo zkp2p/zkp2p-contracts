@@ -802,6 +802,23 @@ contract DisputeProtectionPolicyV3Test is Test {
         new DisputeProtectionPolicyV3(address(this), vault, verifier, ReceiptVerifier(STRANGER), disputes, orchestrators);
     }
 
+    function test_ConstructorRejectsMissingVaultAndRegistries() public {
+        vm.expectRevert(P.ZeroAddress.selector);
+        new DisputeProtectionPolicyV3(address(this), StakeVaultV2(address(0)), verifier, receipts, disputes, orchestrators);
+        vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
+        new DisputeProtectionPolicyV3(address(this), StakeVaultV2(STRANGER), verifier, receipts, disputes, orchestrators);
+
+        vm.expectRevert(P.ZeroAddress.selector);
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, NullifierRegistry(address(0)), orchestrators);
+        vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, NullifierRegistry(STRANGER), orchestrators);
+
+        vm.expectRevert(P.ZeroAddress.selector);
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, disputes, OrchestratorRegistry(address(0)));
+        vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, disputes, OrchestratorRegistry(STRANGER));
+    }
+
     function test_Views() public view {
         assertEq(policy.RELEASE_SHARE_CURRENCY(), SHARE);
         assertEq(policy.MAX_DISPUTE_WINDOW(), 180 days);

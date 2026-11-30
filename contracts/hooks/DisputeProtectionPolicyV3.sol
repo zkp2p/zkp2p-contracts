@@ -87,8 +87,11 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         IOrchestratorRegistry _orchestratorRegistry
     ) {
         if (_owner == address(0)) revert ZeroAddress();
+        _validateDependency(address(_stakeVault));
         _validateDependency(address(_disputeVerifier));
         _validateDependency(address(_receiptVerifier));
+        _validateDependency(address(_disputeNullifierRegistry));
+        _validateDependency(address(_orchestratorRegistry));
         stakeVault = _stakeVault;
         disputeVerifier = _disputeVerifier;
         receiptVerifier = _receiptVerifier;
