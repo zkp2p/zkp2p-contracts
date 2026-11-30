@@ -117,10 +117,32 @@ contract ReceiptVerifierTest is Test {
         );
     }
 
+    function test_VerifyReceiptAcceptsBoundCandidateInAnyPosition() public {
+        nullifierRegistry.addNullifier(NULLIFIER, INTENT);
+        bytes32[] memory candidates = new bytes32[](3);
+        for (uint256 index; index < candidates.length; ++index) {
+            candidates[index] = NULLIFIER;
+            assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, candidates), METHOD), RELEASE_AT);
+            candidates[index] = UNRELATED_NULLIFIER;
+        }
+    }
+
     function test_VerifyReceiptResolvesPaymentsSettledBeforeCutover() public {
         predecessor.addNullifier(NULLIFIER, INTENT);
 
         assertEq(verifier.verifyReceipt(_receipt(INTENT, METHOD, _single(NULLIFIER)), METHOD), RELEASE_AT);
+    }
+
+    function test_VerifyReceiptRejectsThreeCandidatesWithNoneBound() public {
+        bytes32[] memory candidates = new bytes32[](3);
+        for (uint256 index; index < candidates.length; ++index) {
+            candidates[index] = keccak256(abi.encode("unbound", index));
+        }
+        IReceiptVerifier.ReceiptAttestation memory receipt = _receipt(INTENT, METHOD, candidates);
+        vm.expectRevert(
+            abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, INTENT, candidates[0])
+        );
+        verifier.verifyReceipt(receipt, METHOD);
     }
 
     /// @dev The revert names the first candidate.

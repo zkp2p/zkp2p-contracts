@@ -301,6 +301,13 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         _assertNothingStranded();
     }
 
+    function test_ReleaseAtAboveUint32IsStoredExactly() public {
+        _settleDeferred(ID, RECIPIENT);
+        uint64 releaseAt = uint64(type(uint32).max) + 1;
+        policy.confirmReceipts(_batch(_receipt(ID, releaseAt)));
+        assertEq(_releaseAt(ID), releaseAt);
+    }
+
     function test_ReleaseAtAfterMaturityStillReleasesAtMaturity() public {
         _settleDeferred(ID, RECIPIENT);
         policy.confirmReceipts(_batch(_receipt(ID, MATURES_AT + 30 days)));
@@ -619,6 +626,20 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         vault.setController(address(policy), true);
         policy.release(_ids(ID));
         assertEq(vault.freeStake(TAKER), GROSS);
+    }
+
+    function test_DisputeRejectsSignedMethodDifferentFromProtection() public {
+        bytes32 storedMethod = keccak256("other-method");
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.paymentMethod = storedMethod;
+        _stake(TAKER, GROSS);
+        assertEq(policy.settleIntent(context), address(0));
+        payments.addNullifier(_nullifier(ID), ID);
+        IDisputeVerifier.DisputeAttestation memory dispute = _dispute(ID, 24e6);
+
+        vm.expectCall(address(disputeVerifier), abi.encodeCall(IDisputeVerifier.verifyDispute, (dispute, storedMethod)));
+        vm.expectRevert(IDisputeVerifier.InvalidAttestation.selector);
+        policy.submitDispute(dispute);
     }
 
     /// @dev A dispute stays possible after releaseAt until the protection is paid out.
