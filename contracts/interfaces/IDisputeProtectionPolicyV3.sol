@@ -63,6 +63,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * @notice Releases every listed protection that is due, at min(lock maturity, confirmed releaseAt). A taker's
      * stake returns to its owner's free stake; a deferred payout is transferred to its recipient, so recipients that
      * cannot call the vault still get paid.
+     * @dev Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _intentHashes Protected intents to release; the call reverts if any is missing or not yet due.
      */
     function release(bytes32[] calldata _intentHashes) external;
@@ -76,8 +77,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * Skipped entries are not verified, so a skip is not evidence of anything. Otherwise the
      * receipt is verified against the protection's payment method, and an invalid signature, a wrong method or an
      * unbound payment reverts the whole call. A due payout the vault cannot make keeps the releaseAt and emits
-     * `ReceiptPayoutFailed` instead of reverting. A confirmed receipt never blocks a dispute; the batch size is the
-     * caller's to keep under the block gas limit.
+     * `ReceiptPayoutFailed` instead of reverting. A confirmed receipt never blocks a dispute.
+     * Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _receipts Signed receipt confirmations, one per protected intent.
      */
     function confirmReceipts(IReceiptVerifier.ReceiptAttestation[] calldata _receipts) external;
@@ -88,9 +89,11 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * units in `paymentAmount` and pays ⌈lock × min(claim, releaseAmount) ÷ releaseAmount⌉. The paid remainder is
      * relocked for the lock owner until the original maturity, so a later reversal of the paid part can still be
      * disputed; the protection stays open, marked partially disputed, with any confirmed releaseAt cleared, and no
-     * receipt can release it early. A share
-     * dispute that leaves a remainder must land before maturity, and a protection takes one share dispute only. Any
-     * other currency pays the whole remaining lock and closes the protection, until it is released.
+     * receipt can release it early. A share dispute that leaves a remainder must land before maturity and consumes
+     * `keccak256(abi.encode(RELEASE_SHARE_CURRENCY, disputeNullifier))`, preserving the verifier's plain nullifier
+     * for a full dispute with the same dispute ID. Every dispute that closes the protection consumes the plain
+     * nullifier. A protection takes one share dispute only. Any other currency pays the whole remaining lock and
+     * closes the protection, until it is released.
      * @param _attestation Signed dispute evidence for a settled intent.
      */
     function submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) external;

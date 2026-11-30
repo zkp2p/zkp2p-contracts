@@ -103,11 +103,11 @@ contract DisputeProtectionPolicyV3Handler is Test {
         intents.push(intentHash);
     }
 
-    function shareDispute(uint256 index, uint256 rawClaim) external {
+    function shareDispute(uint256 index, uint256 rawClaim, bool ownId) external {
         if (intents.length == 0) return;
         bytes32 intentHash = intents[index % intents.length];
         IDisputeVerifier.DisputeAttestation memory attestation =
-            _dispute(intentHash, bound(rawClaim, 1, 2 * MAX_AMOUNT), SHARE);
+            _dispute(intentHash, bound(rawClaim, 1, 2 * MAX_AMOUNT), SHARE, ownId);
         uint256 depositorBefore = vault.claimable(DEPOSITOR);
         try policy.submitDispute(attestation) {
             delivered[intentHash] += vault.claimable(DEPOSITOR) - depositorBefore;
@@ -117,10 +117,10 @@ contract DisputeProtectionPolicyV3Handler is Test {
         }
     }
 
-    function fullDispute(uint256 index) external {
+    function fullDispute(uint256 index, bool ownId) external {
         if (intents.length == 0) return;
         bytes32 intentHash = intents[index % intents.length];
-        IDisputeVerifier.DisputeAttestation memory attestation = _dispute(intentHash, 1, USD);
+        IDisputeVerifier.DisputeAttestation memory attestation = _dispute(intentHash, 1, USD, ownId);
         uint256 depositorBefore = vault.claimable(DEPOSITOR);
         try policy.submitDispute(attestation) {
             delivered[intentHash] += vault.claimable(DEPOSITOR) - depositorBefore;
@@ -235,17 +235,17 @@ contract DisputeProtectionPolicyV3Handler is Test {
         delivered[intentHash] += paid;
     }
 
-    function _dispute(bytes32 intentHash, uint256 amount, bytes32 currency)
+    /// @dev A scan signs the payment ID as its dispute ID, so share and full disputes share it; a case email has its own.
+    function _dispute(bytes32 intentHash, uint256 amount, bytes32 currency, bool ownId)
         internal
         returns (IDisputeVerifier.DisputeAttestation memory)
     {
         bytes32[] memory candidates = new bytes32[](1);
         candidates[0] = _nullifier(intentHash);
+        bytes32 paymentId = keccak256(abi.encode("payment-id", intentHash));
+        bytes32 disputeId = ownId ? keccak256(abi.encode("dispute", ++nonce)) : paymentId;
         bytes memory data = abi.encode(
-            IDisputeVerifier.DisputeDetails(
-                METHOD, keccak256("payment-id"), keccak256(abi.encode("dispute", ++nonce)), amount, currency
-            ),
-            candidates
+            IDisputeVerifier.DisputeDetails(METHOD, paymentId, disputeId, amount, currency), candidates
         );
         return IDisputeVerifier.DisputeAttestation(intentHash, keccak256(data), new bytes[](0), data);
     }

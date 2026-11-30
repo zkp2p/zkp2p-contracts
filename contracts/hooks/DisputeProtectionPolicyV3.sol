@@ -51,7 +51,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /// @notice Stake custody and lock accounting controlled by this policy.
     IStakeVaultV2 public immutable override stakeVault;
 
-    /// @notice Dedicated replay registry for payment-method-scoped dispute nullifiers.
+    /// @notice Replay registry for payment-method-scoped dispute nullifiers and their partial-share keys.
     INullifierRegistry public immutable disputeNullifierRegistry;
 
     /// @notice Orchestrators allowed to call the settlement callbacks.
@@ -181,15 +181,16 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         uint256 remainder = lockAmount - compensatedAmount;
         if (remainder != 0 && block.timestamp >= maturesAt) revert ProtectionMatured(intentHash, maturesAt);
 
-        disputeNullifierRegistry.addNullifier(disputeNullifier);
         if (remainder == 0) {
             delete protections[intentHash];
         } else {
             ProtectionRecord storage record = protections[intentHash];
             record.partiallyDisputed = true;
             record.releaseAt = 0;
+            disputeNullifier = keccak256(abi.encode(RELEASE_SHARE_CURRENCY, disputeNullifier));
         }
 
+        disputeNullifierRegistry.addNullifier(disputeNullifier);
         IStakeVaultV2.Claim[] memory claims = new IStakeVaultV2.Claim[](1);
         claims[0] = IStakeVaultV2.Claim({beneficiary: protection.depositor, amount: compensatedAmount});
         stakeVault.resolveLock(intentHash, claims);

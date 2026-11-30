@@ -329,7 +329,9 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(token.balanceOf(TAKER), 0);
         _assertLock(ID, TAKER, GROSS - 24e6, MATURES_AT);
         _assertPartiallyDisputed(ID, false);
-        assertTrue(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
+        bytes32 plainNullifier = keccak256(abi.encodePacked(METHOD, _disputeId(ID)));
+        assertTrue(disputes.isNullified(keccak256(abi.encode(SHARE, plainNullifier))));
+        assertFalse(disputes.isNullified(plainNullifier));
         _assertNothingStranded();
     }
 
@@ -349,6 +351,33 @@ contract DisputeProtectionPolicyV3Test is Test {
         vm.warp(MATURES_AT);
         policy.release(_ids(ID));
         assertEq(vault.freeStake(TAKER), 72e6);
+        _assertOpen(ID, false);
+    }
+
+    /// @dev Same order on delegated stake: the lock, the relocked remainder and the release all belong to the stake owner.
+    function test_DelegatedStakePaysMakerTwentyFourAndReleasesRemainderToStakeOwner() public {
+        address stakeOwner = makeAddr("stake owner");
+        _stake(stakeOwner, 96e6);
+        vm.prank(stakeOwner);
+        vault.setTakerAuthorization(TAKER, true);
+        vm.prank(TAKER);
+        vault.selectStakeOwner(stakeOwner);
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.releaseAmount = 96e6;
+        context.netAmount = 96e6;
+        assertEq(policy.settleIntent(context), address(0));
+        _assertLock(ID, stakeOwner, 96e6, MATURES_AT);
+
+        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        assertEq(vault.claimable(DEPOSITOR), 24e6);
+        assertEq(vault.freeStake(TAKER), 0);
+        _assertLock(ID, stakeOwner, 72e6, MATURES_AT);
+
+        vm.warp(MATURES_AT);
+        policy.release(_ids(ID));
+        assertEq(vault.freeStake(stakeOwner), 72e6);
+        assertEq(vault.stakeBalance(TAKER), 0);
+        _assertLock(ID, address(0), 0, 0);
         _assertOpen(ID, false);
     }
 
@@ -432,6 +461,9 @@ contract DisputeProtectionPolicyV3Test is Test {
             assertEq(vault.claimable(DEPOSITOR) - claimableBefore, GROSS);
             assertEq(vault.stakeBalance(TAKER), 0);
             _assertOpen(stakedId, false);
+            bytes32 plainNullifier = keccak256(abi.encodePacked(METHOD, _disputeId(stakedId)));
+            assertTrue(disputes.isNullified(plainNullifier));
+            assertFalse(disputes.isNullified(keccak256(abi.encode(SHARE, plainNullifier))));
 
             policy.submitDispute(_dispute(deferredId, shares[index], SHARE));
             assertEq(vault.claimable(DEPOSITOR) - claimableBefore, GROSS + NET);
@@ -523,18 +555,69 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertFalse(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
     }
 
-    function test_DisputeNullifierIsWrittenOnceAndReplayReverts() public {
-        _settleStaked(ID);
-        IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 24e6, SHARE);
-        policy.submitDispute(attestation);
-        assertTrue(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
+    function test_StakeShareThenFullDisputeWithSameId() public {
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.releaseAmount = 96e6;
+        context.netAmount = 96e6;
+        _stake(TAKER, context.releaseAmount);
+        assertEq(policy.settleIntent(context), address(0));
+        _assertShareThenFullDispute(TAKER);
+    }
+
+    function test_DeferredShareThenFullDisputeWithSameId() public {
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.releaseAmount = 96e6;
+        context.netAmount = 96e6;
+        assertEq(policy.settleIntent(context), address(vault));
+        token.transfer(address(vault), context.netAmount);
+        policy.onDeferredPayoutFunded(context);
+        _assertShareThenFullDispute(RECIPIENT);
+    }
+
+    function _assertShareThenFullDispute(address lockOwner) internal {
+        IDisputeVerifier.DisputeAttestation memory share = _dispute(ID, 24e6, SHARE);
+        IDisputeVerifier.DisputeAttestation memory full = _dispute(ID, 1, USD);
+        bytes32 plainNullifier = keccak256(abi.encodePacked(METHOD, _disputeId(ID)));
+        bytes32 shareNullifier = keccak256(abi.encode(SHARE, plainNullifier));
+
+        policy.submitDispute(share);
+        assertEq(vault.claimable(DEPOSITOR), 24e6);
+        _assertLock(ID, lockOwner, 72e6, MATURES_AT);
+        assertTrue(disputes.isNullified(shareNullifier));
+        assertFalse(disputes.isNullified(plainNullifier));
 
         vm.expectRevert(abi.encodeWithSelector(P.AlreadyPartiallyDisputed.selector, ID));
-        policy.submitDispute(attestation);
-        IDisputeVerifier.DisputeAttestation memory sameIdFull = _dispute(ID, 1, USD, _disputeId(ID));
-        vm.expectRevert(bytes("Nullifier already exists"));
-        policy.submitDispute(sameIdFull);
+        policy.submitDispute(share);
 
+        policy.submitDispute(full);
+        assertEq(vault.claimable(DEPOSITOR), 96e6);
+        assertTrue(disputes.isNullified(plainNullifier));
+        _assertOpen(ID, false);
+        _assertLock(ID, address(0), 0, 0);
+
+        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
+        policy.submitDispute(share);
+        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
+        policy.submitDispute(full);
+        _assertNothingStranded();
+    }
+
+    function test_FullDisputeNullifierIsWrittenOnceAndCannotBeReused() public {
+        _settleStaked(ID);
+        policy.submitDispute(_dispute(ID, 1, USD));
+        assertTrue(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
+
+        _settleDeferred(ID2, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation memory reused = _dispute(ID2, 1, USD, _disputeId(ID));
+        vm.expectRevert(bytes("Nullifier already exists"));
+        policy.submitDispute(reused);
+        _assertOpen(ID2, true);
+        _assertLock(ID2, RECIPIENT, NET, MATURES_AT);
+    }
+
+    function test_PartialShareNullifierCannotBeReusedOnAnotherProtection() public {
+        _settleStaked(ID);
+        policy.submitDispute(_dispute(ID, 24e6, SHARE));
         _settleDeferred(ID2, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory reused = _dispute(ID2, 24e6, SHARE, _disputeId(ID));
         vm.expectRevert(bytes("Nullifier already exists"));
