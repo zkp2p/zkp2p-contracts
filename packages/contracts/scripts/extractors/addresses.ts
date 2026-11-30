@@ -1,6 +1,7 @@
 import "ts-node/register/transpile-only";
 import * as fs from "fs";
 import * as path from "path";
+import { Dppv3DeploymentName } from "../../../../deployments/dppv3Release";
 
 type OutputsContractEntry = {
   address: string;
@@ -41,10 +42,24 @@ function normalizeNetworkName(fileName: string): string {
   return fileName.replace(/Contracts\.ts$/, "");
 }
 
+const dppv3Names = new Set<string>(Object.values(Dppv3DeploymentName));
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+export function mapNetworkAddresses(
+  contracts: Readonly<Record<string, { address: string }>>,
+  allContractNames: Iterable<string>
+): Record<string, string> {
+  const addresses: Record<string, string> = {};
+  for (const name of allContractNames) {
+    const entry = contracts[name];
+    if (entry) addresses[name] = entry.address;
+    else if (!dppv3Names.has(name)) addresses[name] = ZERO_ADDRESS;
+  }
+  return addresses;
+}
+
 export async function extractAddresses(): Promise<void> {
   ensureDir(ADDRESSES_DIR);
-
-  const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
   const files = fs
     .readdirSync(OUTPUTS_DIR)
@@ -81,21 +96,15 @@ export async function extractAddresses(): Promise<void> {
   const dtsExports: string[] = [];
   const networksList: string[] = [];
 
-  // Second pass: write address files, backfilling zero addresses for missing contracts
+  // Second pass: write address files using the cross-network union.
   for (const { network, data } of networksData) {
     const chainId =
       typeof data.chainId === "string" ? Number(data.chainId) : data.chainId;
 
-    const contracts: Record<string, string> = {};
-    for (const name of allContractNames) {
-      const entry = data.contracts[name];
-      contracts[name] = entry ? entry.address : ZERO_ADDRESS;
-    }
-
     const payload = {
       name: data.name,
       chainId,
-      contracts,
+      contracts: mapNetworkAddresses(data.contracts, allContractNames),
       activeDisputeStack: data.activeDisputeStack,
       meta: { generatedAt: new Date().toISOString() },
     };

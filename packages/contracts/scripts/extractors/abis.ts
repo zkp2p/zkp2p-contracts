@@ -70,6 +70,10 @@ export const SOURCE_ABI_ARTIFACTS: Record<string, string> = {
     "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol/UnifiedPaymentVerifierV5.json",
   DisputeVerifierV2:
     "contracts/unifiedVerifier/DisputeVerifierV2.sol/DisputeVerifierV2.json",
+  DisputeProtectionPolicyV3:
+    "contracts/hooks/DisputeProtectionPolicyV3.sol/DisputeProtectionPolicyV3.json",
+  ReceiptVerifier:
+    "contracts/unifiedVerifier/ReceiptVerifier.sol/ReceiptVerifier.json",
   OrchestratorV4: "contracts/OrchestratorV4.sol/OrchestratorV4.json",
   ProtocolViewerV4: "contracts/ProtocolViewerV4.sol/ProtocolViewerV4.json",
 };

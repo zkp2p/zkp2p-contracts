@@ -89,6 +89,8 @@ const sourceAbiArtifacts = {
   NullifierRegistryV3: "artifacts/contracts/registries/NullifierRegistryV3.sol/NullifierRegistryV3.json",
   UnifiedPaymentVerifierV5: "artifacts/contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol/UnifiedPaymentVerifierV5.json",
   DisputeVerifierV2: "artifacts/contracts/unifiedVerifier/DisputeVerifierV2.sol/DisputeVerifierV2.json",
+  DisputeProtectionPolicyV3: "artifacts/contracts/hooks/DisputeProtectionPolicyV3.sol/DisputeProtectionPolicyV3.json",
+  ReceiptVerifier: "artifacts/contracts/unifiedVerifier/ReceiptVerifier.sol/ReceiptVerifier.json",
   OrchestratorV4: "artifacts/contracts/OrchestratorV4.sol/OrchestratorV4.json",
   ProtocolViewerV4: "artifacts/contracts/ProtocolViewerV4.sol/ProtocolViewerV4.json",
   DisputeProtectionPolicyBypass: "deployments/base_staging/DisputeProtectionPolicyBypass.json",
@@ -237,6 +239,9 @@ if (packageJson.exports?.["./disputeReadiness"] !== undefined) {
 }
 
 const zeroAddress = "0x0000000000000000000000000000000000000000";
+requireFromRepo("ts-node/register/transpile-only");
+const { DPPV3_NAMES } = requireFromRepo("../../../deployments/dppv3Release.ts");
+const dppv3Names = new Set(DPPV3_NAMES);
 let verifiedDeployments = 0;
 for (const {
   name,
@@ -474,6 +479,9 @@ for (const {
   for (const [contractName, packageAddress] of contracts) {
     const outputEntry = output.contracts?.[contractName];
     if (!outputEntry) {
+      if (dppv3Names.has(contractName)) {
+        fail(`${name}.${contractName} must be absent until this network records it`);
+      }
       if (packageAddress.toLowerCase() !== zeroAddress) {
         fail(
           `${name}.${contractName} has a nonzero address without a canonical deployment output`
