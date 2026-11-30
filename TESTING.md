@@ -98,6 +98,12 @@ BASE_FORK_RPC_URL="https://base-rpc.publicnode.com" \
   forge test --match-path 'test-foundry/fork/NullifierRegistryV3BaseFork.t.sol' -vv
 ```
 
+`yarn test:dppv3-fork` rehearses the DPPV3 lane, batches and reversals on anvil forks of Base staging and Base, at block `64431078` by default (override with `BASE_FORK_BLOCK`). It starts its own local anvil, needs compiled Hardhat artifacts, and skips unless `BASE_FORK_RPC_URL` is set:
+
+```bash
+BASE_FORK_RPC_URL="https://base-rpc.publicnode.com" yarn test:dppv3-fork
+```
+
 `test-foundry/fixtures/upv5-golden-vector.json` is the UPV5 payment and dispute vector shared byte for byte with the attestation service. `UnifiedPaymentVerifierV5Cutover.t.sol` embeds its values; change both together.
 
 ## Expected local runtimes

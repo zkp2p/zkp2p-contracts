@@ -202,6 +202,10 @@ Current numbered lanes include:
   `ENABLE_{STAGING,BASE}_UPV5_STACK_DEPLOYMENT`). It is deploy-only: the
   staging cutover script and the Base Safe batch do the wiring. See
   `docs/releases/upv5-cutover.md`.
+- `50`: deploys the DisputeProtectionPolicyV3 stack on Base staging and Base
+  (tag plus `ENABLE_{STAGING,BASE}_DPPV3_STACK_DEPLOYMENT`). It is deploy-only:
+  `yarn dppv3` verifies the states and builds the governance batches. See
+  `docs/releases/dppv3-cutover.md`.
 
 There is no `26` script. Numbered files are identities, not proof that every
 script should execute. A numbered script is immutable after any production

@@ -219,6 +219,19 @@
     one-way: once V3 takes a write, routing back to UPV4 reopens replay.
   - **Lane 31:** its wrapper checks `upv5RoutesActive` before `upv4RoutesActive`, so untagged runs keep working
     after the cutover.
+- Lane `50` (`deploy/50_deploy_dispute_protection_policy_v3_stack.ts`) deploys `EnclaveAttestationVerifier`,
+  `DisputeVerifierV2ForDppV3`, `ReceiptVerifier` and `DisputeProtectionPolicyV3` (zkp2p-contracts#403) on Base staging
+  and Base. Runbook: `docs/releases/dppv3-cutover.md`.
+  - **Inputs:** pinned in `DPPV3_BASE_RELEASE` / `DPPV3_BASE_STAGING_RELEASE` and checked on-chain before the first
+    transaction. The enclave signer is configuration; re-confirm it against attestation-service before each deploy.
+  - **Effects:** passive. Base also transfers `EnclaveAttestationVerifier` to the Safe. No controller, dispute writer or
+    settlement policy changes. Local networks skip.
+  - **Gating:** live runs need `DEPLOY_ACTIVE_TAG=50_deploy_dispute_protection_policy_v3_stack` and
+    `ENABLE_{STAGING,BASE}_DPPV3_STACK_DEPLOYMENT=true` (`yarn deploy:dppv3:<network>`). Untagged live runs re-verify
+    complete records read-only and throw on partial ones.
+  - **Governance:** `yarn dppv3 <network> plan|verify|build|check|hash` recognises exactly the untouched, authorised and
+    mounted states. It writes unsigned batches: Safe JSON for a Safe owner, a call list for an EOA owner, decided on-chain.
+  - **Never share a dispute verifier between V2 and V3**: V2 pays the whole lock for any dispute its verifier accepts.
 - `OrchestratorV4` is not a `deploy/` lane. It is live on Base (`0x74c55679268FAfB493864915aD16A320AB8c40Ba`,
   registered by Safe nonce 87 on 2026-10-30) and Base staging (`0xd03674d06FB9d66C7F1dc9c8D45ADd314B604F2c`).
   OrchestratorV3 is retired as an integration target. Its Base-staging registration was removed on 2026-11-05
