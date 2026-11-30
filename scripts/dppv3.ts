@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { providers } from "ethers";
@@ -12,11 +12,12 @@ import {
   parseDppv3Batch, parseDppv3Network, parseDppv3Phase, readDppv3Records,
 } from "../deployments/dppv3Release";
 import {
-  GovernanceKind, classifyDppv3Phase, evaluateDppv3Predecessors, findOpenProtections,
-  formatDppv3Checks, loadDppv3Artifact, readDppv3Predecessors, requireDppv3Checks, resolveGovernance, verifyDppv3,
+  GovernanceKind, classifyDppv3Phase, evaluateDppv3Predecessors, evaluateDppv3Stack, findOpenProtections,
+  formatDppv3Checks, loadDppv3Artifact, readDppv3Predecessors, readDppv3Snapshot, requireDppv3Checks, resolveGovernance, verifyDppv3,
 } from "../deployments/dppv3Verification";
 import { installSafeArtifactPair } from "../deployments/safeArtifacts";
 import { sameAddress, simulateUpv5Call } from "../deployments/upv5Cutover";
+import type { Upv5SafeBatch } from "../deployments/upv5SafeBatch";
 import { buildSafeTransaction, safeTransactionHash } from "./proposeSafeBatchChunks";
 import { simulateBatchFromSafe } from "./upv5SafeBatches";
 
@@ -50,7 +51,7 @@ export function parseDppv3Cli(argv: string[]) {
     nonce: command === Command.Hash ? integer(positionals[1], "Safe nonce") : undefined,
     block: values.block === undefined ? undefined : integer(values.block, "block"), fromDeployment: values["from-deployment"] === true,
     rpc: values.rpc ?? process.env.BASE_RPC_URL ?? "https://base-rpc.publicnode.com", recordsDir: values.records ?? resolve(ROOT, "deployments"),
-    out: values.out ?? DEFAULT_OUT, createdAt: values["created-at"] === undefined ? Date.now() : integer(values["created-at"], "createdAt") };
+    out: values.out ?? DEFAULT_OUT, createdAt: values["created-at"] === undefined ? undefined : integer(values["created-at"], "createdAt") };
 }
 
 export async function assertNoOpenDppv3Protections(provider: providers.Provider, records: Dppv3Records, block: number) {
@@ -80,9 +81,9 @@ export async function runDppv3(args: ReturnType<typeof parseDppv3Cli>, provider:
   const block = args.block ?? await provider.getBlockNumber();
   const loadArtifacts = () => mapDppv3Names((name) => loadDppv3Artifact(ROOT, name));
   if (command === Command.Plan) {
-    const snapshot = await readDppv3Predecessors(provider, pins, block, fromDeployment);
-    const governance = await resolveGovernance(provider, snapshot.o4Owner, block);
     if (!records) {
+      const snapshot = await readDppv3Predecessors(provider, pins, block, fromDeployment);
+      const governance = await resolveGovernance(provider, snapshot.o4Owner, block);
       const checks = evaluateDppv3Predecessors(snapshot, pins, Dppv3Phase.Untouched, null);
       console.log(formatDppv3Checks(checks));
       console.log(`block=${block} governance=${JSON.stringify(governance)}`);
@@ -93,10 +94,17 @@ export async function runDppv3(args: ReturnType<typeof parseDppv3Cli>, provider:
       requireDppv3Checks(checks);
       return;
     }
+    const artifacts = loadArtifacts();
+    const snapshot = await readDppv3Snapshot(provider, pins, records, artifacts, block, fromDeployment);
+    const governance = await resolveGovernance(provider, snapshot.o4Owner, block);
     const v3 = records.DisputeProtectionPolicyV3.address;
     const phase = classifyDppv3Phase(snapshot, pins, v3);
     console.log(`block=${block} phase=${phase ?? "unrecognised"} governance=${JSON.stringify(governance)}`);
+    const checks = [...evaluateDppv3Predecessors(snapshot, pins, phase ?? Dppv3Phase.Untouched, v3),
+      ...evaluateDppv3Stack(snapshot, pins, records, artifacts)];
+    console.log(formatDppv3Checks(checks));
     if (!phase) throw new Error("unrecognised DPPV3 phase");
+    requireDppv3Checks(checks);
     const next = { untouched: Dppv3Batch.Authorise, authorised: Dppv3Batch.Mount, mounted: Dppv3Batch.Unmount }[phase];
     console.log(`${next}:\n${buildDppv3Calls(next, pins, v3).map((call) => call.description).join("\n")}`);
     return;
@@ -134,7 +142,12 @@ export async function runDppv3(args: ReturnType<typeof parseDppv3Cli>, provider:
     console.log(JSON.stringify(rows, null, 2));
     return;
   }
-  const file = renderDppv3Batch(network, batch, records, governance.kind, args.createdAt);
+  let createdAt = args.createdAt;
+  if (createdAt === undefined && governance.kind === GovernanceKind.Safe && existsSync(batchPath)) {
+    const existing: Upv5SafeBatch = JSON.parse(readFileSync(batchPath, "utf8"));
+    createdAt = existing.createdAt;
+  }
+  const file = renderDppv3Batch(network, batch, records, governance.kind, createdAt ?? Date.now());
   const rows = assertDppv3Batch(file, network, batch, records, governance.kind);
   const calls = file.version === "1.0" ? file.transactions : file.calls;
   if (governance.kind === GovernanceKind.Safe && calls.length > 1) {

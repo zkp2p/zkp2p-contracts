@@ -324,3 +324,45 @@ test("CLI rejects invalid commands, phases, batches, options, arity and noninteg
   assert.equal(args.block, 64431078);
   assert.equal(args.recordsDir, "dir");
 });
+
+test("Safe builds preserve the first timestamp until explicitly overridden", async (t) => {
+  const dir = mkdtempSync(resolve(tmpdir(), "dppv3-batch-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const release = require("../deployments/dppv3Release.ts");
+  t.mock.method(release, "readDppv3Records", () => records);
+  const verification = require("../deployments/dppv3Verification.ts");
+  t.mock.method(verification, "verifyDppv3", async () => ({ governance: { kind: "Safe" }, checks: [] }));
+  t.mock.method(require("./upv5SafeBatches.ts"), "simulateBatchFromSafe", async () => {});
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  const build = (...options) => require("./dppv3.ts").runDppv3(
+    parseDppv3Cli(["base", "build", "authorise", "--out", dir, "--block", String(block), ...options]),
+    { getNetwork: async () => ({ chainId: 8453 }) });
+  const timestamp = () => JSON.parse(require("node:fs").readFileSync(resolve(dir, "base_dppv3_authorise.json"))).createdAt;
+  await build();
+  assert.equal(timestamp(), now);
+  now++;
+  await build();
+  assert.match(lines.at(-1), /: unchanged\n/);
+  assert.equal(timestamp(), 1000);
+  await build("--created-at", "0");
+  assert.match(lines.at(-1), /: installed\n/);
+  assert.equal(timestamp(), 0);
+});
+
+test("plan with records prints passing and failing checks before refusing the next step", async (t) => {
+  const snapshot = stack();
+  snapshot.bindings.threshold = 2;
+  const verification = require("../deployments/dppv3Verification.ts");
+  t.mock.method(verification, "readDppv3Snapshot", async () => snapshot);
+  t.mock.method(require("../deployments/dppv3Release.ts"), "readDppv3Records", () => records);
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  await assert.rejects(require("./dppv3.ts").runDppv3(parseDppv3Cli(["base_staging", "plan", "--block", String(block)]),
+    { getNetwork: async () => ({ chainId: 8453 }), getCode: async () => "0x" }), /FAIL EnclaveAttestationVerifier threshold/);
+  assert.match(lines.join("\n"), /^PASS OrchestratorV4 owner:/m);
+  assert.match(lines.join("\n"), /^FAIL EnclaveAttestationVerifier threshold:/m);
+  assert.doesNotMatch(lines.join("\n"), /^mount:/m);
+});
