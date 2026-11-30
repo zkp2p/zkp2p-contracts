@@ -1,0 +1,195 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { utils } from "ethers";
+import { DPPV3_BASE_RELEASE, DPPV3_BASE_STAGING_RELEASE } from "./parameters";
+import { lower, nonzeroAddress, sameAddress } from "./upv5Cutover";
+
+export enum Dppv3Network { Base = "base", BaseStaging = "base_staging" }
+export enum Dppv3DeploymentName {
+  EnclaveAttestationVerifier = "EnclaveAttestationVerifier",
+  DisputeVerifierV2ForDppV3 = "DisputeVerifierV2ForDppV3",
+  ReceiptVerifier = "ReceiptVerifier",
+  DisputeProtectionPolicyV3 = "DisputeProtectionPolicyV3",
+}
+export enum Dppv3Phase { Untouched = "untouched", Authorised = "authorised", Mounted = "mounted" }
+export enum Dppv3Batch { Authorise = "authorise", Mount = "mount", Unmount = "unmount", Deauthorise = "deauthorise" }
+export enum Dppv3Target {
+  StakeVaultV2 = "StakeVaultV2", DisputeNullifierRegistry = "DisputeNullifierRegistry", OrchestratorV4 = "OrchestratorV4",
+}
+export enum Dppv3Function {
+  SetController = "setController(address,bool)", AddWriter = "addWritePermission(address)",
+  RemoveWriter = "removeWritePermission(address)", SetSettlementPolicy = "setSettlementPolicy(address)",
+}
+
+function parse<T extends string>(values: readonly T[], input: string, label: string): T {
+  const match = values.find((value) => value === input);
+  if (!match) throw new Error(`Unsupported DPPV3 ${label}: ${input}`);
+  return match;
+}
+
+export const parseDppv3Network = (value: string) => parse(Object.values(Dppv3Network), value, "network");
+export const parseDppv3Batch = (value: string) => parse(Object.values(Dppv3Batch), value, "batch");
+export const parseDppv3Phase = (value: string) => parse(Object.values(Dppv3Phase), value, "phase");
+
+export interface Dppv3ReleasePins {
+  chainId: number; pinnedBlock: number; controllerCheckpointBlock: number; stakeVaultV2DeploymentBlock: number;
+  deployer: string; governance: string; orchestratorV4: string; stakeVaultV2: string; disputeProtectionPolicyV2: string;
+  disputeVerifierV2: string; nullifierRegistryV3: string; unifiedPaymentVerifierV5: string; disputeNullifierRegistry: string;
+  orchestratorRegistry: string; multiAttestationVerifier: string; stakeToken: string; enclaveSigner: string;
+  retainedDisputeWriters: readonly string[]; retainedControllers: readonly string[]; attestationThreshold: number;
+}
+
+export function dppv3ReleasePins(network: Dppv3Network): Dppv3ReleasePins {
+  return parseDppv3Network(network) === Dppv3Network.Base ? DPPV3_BASE_RELEASE : DPPV3_BASE_STAGING_RELEASE;
+}
+
+export const DPPV3_ARTIFACTS = {
+  EnclaveAttestationVerifier: { source: "contracts/unifiedVerifier/MultiAttestationVerifier.sol", contract: "MultiAttestationVerifier" },
+  DisputeVerifierV2ForDppV3: { source: "contracts/unifiedVerifier/DisputeVerifierV2.sol", contract: "DisputeVerifierV2" },
+  ReceiptVerifier: { source: "contracts/unifiedVerifier/ReceiptVerifier.sol", contract: "ReceiptVerifier" },
+  DisputeProtectionPolicyV3: { source: "contracts/hooks/DisputeProtectionPolicyV3.sol", contract: "DisputeProtectionPolicyV3" },
+} as const;
+
+export const DPPV3_NAMES = Object.values(Dppv3DeploymentName);
+export function mapDppv3Names<T>(fn: (name: Dppv3DeploymentName) => T): Record<Dppv3DeploymentName, T> {
+  const names = Dppv3DeploymentName;
+  return {
+    EnclaveAttestationVerifier: fn(names.EnclaveAttestationVerifier), DisputeVerifierV2ForDppV3: fn(names.DisputeVerifierV2ForDppV3),
+    ReceiptVerifier: fn(names.ReceiptVerifier), DisputeProtectionPolicyV3: fn(names.DisputeProtectionPolicyV3),
+  };
+}
+
+function pinnedContracts(pins: Dppv3ReleasePins) {
+  return {
+    OrchestratorV4: pins.orchestratorV4, StakeVaultV2: pins.stakeVaultV2, DisputeProtectionPolicyV2: pins.disputeProtectionPolicyV2,
+    DisputeVerifierV2: pins.disputeVerifierV2, NullifierRegistryV3: pins.nullifierRegistryV3,
+    UnifiedPaymentVerifierV5: pins.unifiedPaymentVerifierV5, DisputeNullifierRegistry: pins.disputeNullifierRegistry,
+    OrchestratorRegistry: pins.orchestratorRegistry, MultiAttestationVerifier: pins.multiAttestationVerifier,
+  };
+}
+
+export function assertDppv3Addresses(pins: Dppv3ReleasePins, addresses: string[]): void {
+  const values = [...Object.values(pinnedContracts(pins)), pins.stakeToken, ...pins.retainedControllers,
+    ...pins.retainedDisputeWriters, pins.enclaveSigner, pins.deployer, ...addresses];
+  if (!sameAddress(pins.governance, pins.deployer)) values.push(pins.governance);
+  const checked = values.map((value) => nonzeroAddress(value, "DPPV3 address"));
+  if (new Set(checked).size !== checked.length) throw new Error("Duplicate DPPV3 address");
+}
+
+export function assertPinnedRecords(deploymentsDir: string, network: Dppv3Network): void {
+  const pins = dppv3ReleasePins(network);
+  assertDppv3Addresses(pins, []);
+  for (const [name, expected] of Object.entries(pinnedContracts(pins))) {
+    const record: { address: string } = JSON.parse(readFileSync(resolve(deploymentsDir, network, name + ".json"), "utf8"));
+    if (!sameAddress(nonzeroAddress(record.address, name), expected)) throw new Error(`${network}/${name} differs from pin`);
+  }
+}
+
+export interface Dppv3Record {
+  address: string; args: unknown[]; transactionHash: string; receipt: { blockNumber: number };
+}
+export type Dppv3Records = Record<Dppv3DeploymentName, Dppv3Record>;
+
+export function dppv3Record(name: Dppv3DeploymentName, record: {
+  address: string; args?: unknown[]; transactionHash?: string; receipt?: { blockNumber: number };
+}): Dppv3Record {
+  const { address, args, transactionHash, receipt } = record;
+  if (!Array.isArray(args) || !transactionHash || !utils.isHexString(transactionHash, 32) ||
+      !receipt || !Number.isSafeInteger(receipt.blockNumber) || receipt.blockNumber < 0) {
+    throw new Error(`${name}: missing deployment evidence`);
+  }
+  return { address: nonzeroAddress(address, name), args, transactionHash, receipt: { blockNumber: receipt.blockNumber } };
+}
+
+export function readDppv3Records(deploymentsDir: string, network: Dppv3Network): Dppv3Records | null {
+  const files = mapDppv3Names((name) => resolve(deploymentsDir, network, name + ".json"));
+  const present = DPPV3_NAMES.filter((name) => existsSync(files[name]));
+  if (present.length === 0) return null;
+  if (present.length !== DPPV3_NAMES.length) throw new Error(`${network}: partial DPPV3 records; resume lane 50`);
+  const records = mapDppv3Names((name) => dppv3Record(name, JSON.parse(readFileSync(files[name], "utf8"))));
+  dppv3Addresses(dppv3ReleasePins(network), records);
+  return records;
+}
+
+export type Dppv3Addresses = Record<Dppv3DeploymentName, string>;
+
+export function dppv3Addresses(pins: Dppv3ReleasePins, records: Dppv3Records): Dppv3Addresses {
+  const addresses = mapDppv3Names((name) => records[name].address);
+  assertDppv3Addresses(pins, Object.values(addresses));
+  return addresses;
+}
+
+export function expectedDppv3Args(name: Dppv3DeploymentName, pins: Dppv3ReleasePins, addresses: Partial<Dppv3Addresses>) {
+  const dependency = (record: Dppv3DeploymentName): string => {
+    const address = addresses[record];
+    if (!address) throw new Error(`${name}: missing ${record} record`);
+    return address;
+  };
+  switch (name) {
+    case Dppv3DeploymentName.EnclaveAttestationVerifier: return [[pins.enclaveSigner], pins.attestationThreshold];
+    case Dppv3DeploymentName.DisputeVerifierV2ForDppV3:
+    case Dppv3DeploymentName.ReceiptVerifier: return [pins.governance, pins.nullifierRegistryV3, dependency(Dppv3DeploymentName.EnclaveAttestationVerifier)];
+    case Dppv3DeploymentName.DisputeProtectionPolicyV3: return [pins.governance, pins.stakeVaultV2,
+      dependency(Dppv3DeploymentName.DisputeVerifierV2ForDppV3), dependency(Dppv3DeploymentName.ReceiptVerifier),
+      pins.disputeNullifierRegistry, pins.orchestratorRegistry];
+  }
+}
+
+export function matchesDppv3Args(actual: unknown, expected: unknown): boolean {
+  if (Array.isArray(expected)) return Array.isArray(actual) && actual.length === expected.length &&
+    expected.every((item, index) => matchesDppv3Args(actual[index], item));
+  if (typeof expected === "number") return expected === actual || String(expected) === actual;
+  return typeof expected === "string" && typeof actual === "string" && lower(actual) === lower(expected);
+}
+
+export function expectedDppv3Authorities(phase: Dppv3Phase, pins: Dppv3ReleasePins, v3: string | null) {
+  parseDppv3Phase(phase);
+  assertDppv3Addresses(pins, v3 === null ? [] : [v3]);
+  const controllers = [pins.disputeProtectionPolicyV2, ...pins.retainedControllers];
+  const disputeWriters = [...pins.retainedDisputeWriters, pins.disputeProtectionPolicyV2];
+  let settlementPolicy = pins.disputeProtectionPolicyV2;
+  if (phase !== Dppv3Phase.Untouched) {
+    if (!v3) throw new Error(`${phase} requires a V3 address`);
+    controllers.push(v3);
+    disputeWriters.push(v3);
+    if (phase === Dppv3Phase.Mounted) settlementPolicy = v3;
+  }
+  return { controllers, disputeWriters, settlementPolicy };
+}
+
+export const DPPV3_BATCHES = {
+  authorise: { from: Dppv3Phase.Untouched, to: Dppv3Phase.Authorised },
+  mount: { from: Dppv3Phase.Authorised, to: Dppv3Phase.Mounted },
+  unmount: { from: Dppv3Phase.Mounted, to: Dppv3Phase.Authorised },
+  deauthorise: { from: Dppv3Phase.Authorised, to: Dppv3Phase.Untouched },
+} as const;
+
+export interface Dppv3Call {
+  to: string; target: Dppv3Target; signature: Dppv3Function; args: Array<string | boolean>; description: string;
+}
+
+export const DPPV3_INTERFACES = {
+  StakeVaultV2: new utils.Interface([`function ${Dppv3Function.SetController}`]),
+  DisputeNullifierRegistry: new utils.Interface([`function ${Dppv3Function.AddWriter}`, `function ${Dppv3Function.RemoveWriter}`]),
+  OrchestratorV4: new utils.Interface([`function ${Dppv3Function.SetSettlementPolicy}`]),
+};
+
+export function buildDppv3Calls(batch: Dppv3Batch, pins: Dppv3ReleasePins, v3: string): Dppv3Call[] {
+  parseDppv3Batch(batch);
+  assertDppv3Addresses(pins, [v3]);
+  const targets = pinnedContracts(pins);
+  const call = (target: Dppv3Target, signature: Dppv3Function, ...args: Array<string | boolean>): Dppv3Call =>
+    ({ to: targets[target], target, signature, args, description: `${target}.${signature.split("(")[0]}(${args.join(", ")})` });
+  const grant = batch === Dppv3Batch.Authorise;
+  if (grant || batch === Dppv3Batch.Deauthorise) {
+    const controller = call(Dppv3Target.StakeVaultV2, Dppv3Function.SetController, v3, grant);
+    const writer = call(Dppv3Target.DisputeNullifierRegistry, grant ? Dppv3Function.AddWriter : Dppv3Function.RemoveWriter, v3);
+    return grant ? [controller, writer] : [writer, controller];
+  }
+  return [call(Dppv3Target.OrchestratorV4, Dppv3Function.SetSettlementPolicy,
+    batch === Dppv3Batch.Mount ? v3 : pins.disputeProtectionPolicyV2)];
+}
+
+export function encodeDppv3Call(call: Dppv3Call) {
+  return { to: call.to, value: "0" as const, data: DPPV3_INTERFACES[call.target].encodeFunctionData(call.signature, call.args) };
+}

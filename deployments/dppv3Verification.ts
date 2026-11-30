@@ -1,0 +1,337 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Contract, constants, providers, utils } from "ethers";
+import type { Artifact, BuildInfo, DebugFile } from "hardhat/types";
+import { zeroImmutableValues } from "./canonicalDeployment";
+import {
+  DPPV3_ARTIFACTS, DPPV3_NAMES, Dppv3DeploymentName, Dppv3Phase, Dppv3Records, Dppv3ReleasePins,
+  dppv3Addresses, expectedDppv3Args, expectedDppv3Authorities, mapDppv3Names, matchesDppv3Args,
+} from "./dppv3Release";
+import { lower, sameAddress } from "./upv5Cutover";
+
+export interface Dppv3Artifact {
+  bytecode: string; deployedBytecode: string; abi: ConstructorParameters<typeof utils.Interface>[0];
+  immutableReferences: Parameters<typeof zeroImmutableValues>[1];
+}
+export type Dppv3Artifacts = Record<Dppv3DeploymentName, Dppv3Artifact>;
+
+export function loadDppv3Artifact(root: string, name: Dppv3DeploymentName): Dppv3Artifact {
+  const { source, contract } = DPPV3_ARTIFACTS[name];
+  const dir = resolve(root, "artifacts", source);
+  try {
+    const artifact: Artifact = JSON.parse(readFileSync(resolve(dir, contract + ".json"), "utf8"));
+    const debug: DebugFile = JSON.parse(readFileSync(resolve(dir, contract + ".dbg.json"), "utf8"));
+    const build: BuildInfo = JSON.parse(readFileSync(resolve(dir, debug.buildInfo), "utf8"));
+    const { bytecode, deployedBytecode } = build.output.contracts[source][contract].evm;
+    if (!bytecode.object || artifact.bytecode !== "0x" + bytecode.object || artifact.deployedBytecode !== "0x" + deployedBytecode.object) {
+      throw new Error("inconsistent build info");
+    }
+    return { bytecode: artifact.bytecode, deployedBytecode: artifact.deployedBytecode, abi: artifact.abi,
+      immutableReferences: deployedBytecode.immutableReferences ?? {} };
+  } catch (error) {
+    throw new Error(`${name}: run yarn compile (${error instanceof Error ? error.message : String(error)})`);
+  }
+}
+
+const controllerEvents = new utils.Interface(["event ControllerUpdated(address indexed controller, bool authorized)"]);
+const protectionEvents = new utils.Interface(["event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor)"]);
+const RANGE = 50_000;
+const CONCURRENCY = 4;
+
+async function readLogs(provider: providers.Provider, address: string, topic: string, from: number, to: number) {
+  const logs: providers.Log[] = [];
+  for (let start = from; start <= to; start += RANGE * CONCURRENCY) {
+    const ranges: Array<Promise<providers.Log[]>> = [];
+    for (let i = start; i <= to && ranges.length < CONCURRENCY; i += RANGE) {
+      ranges.push(provider.getLogs({ address, topics: [topic], fromBlock: i, toBlock: Math.min(i + RANGE - 1, to) }));
+    }
+    for (const page of await Promise.all(ranges)) {
+      for (const log of page) logs.push(log);
+    }
+  }
+  return logs.sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
+}
+
+export async function scanControllers(provider: providers.Provider, vault: string, checkpointControllers: readonly string[],
+  fromBlock: number, toBlock: number): Promise<string[]> {
+  if (toBlock < fromBlock - 1) throw new Error("block precedes controller checkpoint");
+  const members = new Set(checkpointControllers.map(lower));
+  const seen = new Set(members);
+  const logs = await readLogs(provider, vault, controllerEvents.getEventTopic("ControllerUpdated"), fromBlock, toBlock);
+  for (const log of logs) {
+    const { controller, authorized } = controllerEvents.parseLog(log).args;
+    const address = lower(controller);
+    seen.add(address);
+    if (authorized) members.add(address);
+    else members.delete(address);
+  }
+  const contract = new Contract(vault, ["function isController(address) view returns (bool)"], provider);
+  for (const address of seen) {
+    if (await contract.isController(address, { blockTag: toBlock }) !== members.has(address)) {
+      throw new Error(`ControllerUpdated history disagrees with isController(${address}) at ${toBlock}`);
+    }
+  }
+  return [...members].map(utils.getAddress);
+}
+
+export async function findOpenProtections(provider: providers.Provider, v3: string, fromBlock: number, toBlock: number) {
+  if (fromBlock > toBlock) throw new Error("block precedes V3 deployment");
+  const logs = await readLogs(provider, v3, protectionEvents.getEventTopic("ProtectionOpened"), fromBlock, toBlock);
+  const hashes = new Set(logs.map((log): string => protectionEvents.parseLog(log).args.intentHash));
+  const contract = new Contract(v3, [
+    "function getProtection(bytes32) view returns (tuple(address depositor,bool,bytes32,uint64,uint256,bool,bytes32))",
+  ], provider);
+  const open: string[] = [];
+  for (const hash of hashes) {
+    const { depositor } = await contract.getProtection(hash, { blockTag: toBlock });
+    if (!sameAddress(depositor, constants.AddressZero)) open.push(hash);
+  }
+  return open;
+}
+
+export enum GovernanceKind { Eoa = "EOA", Safe = "Safe" }
+export type Dppv3Governance = { kind: GovernanceKind.Eoa } |
+  { kind: GovernanceKind.Safe; threshold: number; owners: string[]; nonce: number };
+
+export async function resolveGovernance(provider: providers.Provider, owner: string, block: number): Promise<Dppv3Governance> {
+  if (await provider.getCode(owner, block) === "0x") return { kind: GovernanceKind.Eoa };
+  const safe = new Contract(owner, ["function getThreshold() view returns (uint256)", "function getOwners() view returns (address[])",
+    "function nonce() view returns (uint256)"], provider);
+  const options = { blockTag: block };
+  try {
+    const [threshold, owners, nonce] = await Promise.all([safe.getThreshold(options), safe.getOwners(options), safe.nonce(options)]);
+    if (threshold.isZero() || threshold.gt(owners.length)) throw new Error("invalid owner threshold");
+    return { kind: GovernanceKind.Safe, threshold: threshold.toNumber(), owners, nonce: nonce.toNumber() };
+  } catch (error) {
+    throw new Error(`Governance ${owner} is not a supported Safe: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+const POLICY_IMMUTABLES = ["stakeVault", "disputeNullifierRegistry", "orchestratorRegistry"] as const;
+const addressAbi = (...fields: string[]) => fields.map((field) => `function ${field}() view returns (address)`);
+const writersAbi = "function getWriters() view returns (address[])";
+const witnessesAbi = "function witnesses() view returns (address[])";
+
+export interface Dppv3Predecessors {
+  block: number; o4Owner: string; settlementPolicy: string; paused: boolean; registered: boolean;
+  vaultOwner: string; vaultPendingOwner: string; stakeToken: string; controllers: string[];
+  v2Owner: string; v2PendingOwner: string; v2Vault: string; v2DisputeRegistry: string; v2OrchestratorRegistry: string;
+  v2DisputeVerifier: string; v2VerifierOwner: string; disputeRegistryOwner: string; disputeWriters: string[];
+  upv5NullifierRegistry: string; paymentWriters: string[]; liveWitnesses: string[];
+}
+
+export async function readDppv3Predecessors(provider: providers.Provider, pins: Dppv3ReleasePins, block: number,
+  fromDeployment = false): Promise<Dppv3Predecessors> {
+  if (block < pins.controllerCheckpointBlock) throw new Error("block precedes controller checkpoint");
+  const at = (address: string, abi: string[]) => new Contract(address, abi, provider);
+  const options = { blockTag: block };
+  const o4 = at(pins.orchestratorV4, [...addressAbi("owner", "settlementPolicy"), "function paused() view returns (bool)"]);
+  const vault = at(pins.stakeVaultV2, addressAbi("owner", "pendingOwner", "stakeToken"));
+  const v2 = at(pins.disputeProtectionPolicyV2, addressAbi("owner", "pendingOwner", "disputeVerifier", ...POLICY_IMMUTABLES));
+  const disputeRegistry = at(pins.disputeNullifierRegistry, [...addressAbi("owner"), writersAbi]);
+  const orchestrators = at(pins.orchestratorRegistry, ["function isOrchestrator(address) view returns (bool)"]);
+  const v2DisputeVerifier: string = await v2.disputeVerifier(options);
+  return {
+    block, o4Owner: await o4.owner(options), settlementPolicy: await o4.settlementPolicy(options), paused: await o4.paused(options),
+    registered: await orchestrators.isOrchestrator(pins.orchestratorV4, options),
+    vaultOwner: await vault.owner(options), vaultPendingOwner: await vault.pendingOwner(options), stakeToken: await vault.stakeToken(options),
+    controllers: await scanControllers(provider, pins.stakeVaultV2, fromDeployment ? [] : [pins.disputeProtectionPolicyV2, ...pins.retainedControllers],
+      fromDeployment ? pins.stakeVaultV2DeploymentBlock : pins.controllerCheckpointBlock + 1, block),
+    v2Owner: await v2.owner(options), v2PendingOwner: await v2.pendingOwner(options), v2Vault: await v2.stakeVault(options),
+    v2DisputeRegistry: await v2.disputeNullifierRegistry(options), v2OrchestratorRegistry: await v2.orchestratorRegistry(options),
+    v2DisputeVerifier, v2VerifierOwner: await at(v2DisputeVerifier, addressAbi("owner")).owner(options),
+    disputeRegistryOwner: await disputeRegistry.owner(options), disputeWriters: await disputeRegistry.getWriters(options),
+    upv5NullifierRegistry: await at(pins.unifiedPaymentVerifierV5, addressAbi("nullifierRegistry")).nullifierRegistry(options),
+    paymentWriters: await at(pins.nullifierRegistryV3, [writersAbi]).getWriters(options),
+    liveWitnesses: await at(pins.multiAttestationVerifier, [witnessesAbi]).witnesses(options),
+  };
+}
+
+export interface Dppv3Check { name: string; ok: boolean; detail: string }
+
+function check(name: string, ok: boolean, detail: string): Dppv3Check { return { name, ok, detail }; }
+function addressCheck(name: string, actual: string, expected: string) {
+  return check(name, sameAddress(actual, expected), `${actual} (expected ${expected})`);
+}
+function addressesCheck(name: string, actual: string[], expected: string[], ordered = true) {
+  const left = actual.map(lower);
+  const right = expected.map(lower);
+  if (!ordered) {
+    left.sort();
+    right.sort();
+  }
+  return check(name, left.length === right.length && left.every((a, i) => a === right[i]),
+    `[${actual.join(", ")}] (expected [${expected.join(", ")}])`);
+}
+
+function authorityChecks(snapshot: Dppv3Predecessors, pins: Dppv3ReleasePins, phase: Dppv3Phase, v3: string | null) {
+  const expected = expectedDppv3Authorities(phase, pins, v3);
+  return [addressesCheck("StakeVaultV2 controllers", snapshot.controllers, expected.controllers, false),
+    addressesCheck("DisputeNullifierRegistry writers", snapshot.disputeWriters, expected.disputeWriters),
+    addressCheck("OrchestratorV4 settlementPolicy", snapshot.settlementPolicy, expected.settlementPolicy)];
+}
+
+export function classifyDppv3Phase(snapshot: Dppv3Predecessors, pins: Dppv3ReleasePins, v3: string | null) {
+  const phases = v3 === null ? [Dppv3Phase.Untouched] : Object.values(Dppv3Phase);
+  return phases.find((phase) => authorityChecks(snapshot, pins, phase, v3).every((result) => result.ok)) ?? null;
+}
+
+export function evaluateDppv3Predecessors(s: Dppv3Predecessors, pins: Dppv3ReleasePins, phase: Dppv3Phase, v3: string | null) {
+  return [
+    addressCheck("OrchestratorV4 owner", s.o4Owner, pins.governance), addressCheck("StakeVaultV2 owner", s.vaultOwner, pins.governance),
+    addressCheck("DisputeProtectionPolicyV2 owner", s.v2Owner, pins.governance),
+    addressCheck("DisputeVerifierV2 owner", s.v2VerifierOwner, pins.governance),
+    addressCheck("DisputeNullifierRegistry owner", s.disputeRegistryOwner, pins.governance),
+    addressCheck("StakeVaultV2 pendingOwner", s.vaultPendingOwner, constants.AddressZero),
+    addressCheck("DisputeProtectionPolicyV2 pendingOwner", s.v2PendingOwner, constants.AddressZero),
+    check("OrchestratorV4 registered", s.registered, String(s.registered)), check("OrchestratorV4 unpaused", !s.paused, `paused=${s.paused}`),
+    addressCheck("DisputeProtectionPolicyV2 stakeVault", s.v2Vault, pins.stakeVaultV2),
+    addressCheck("DisputeProtectionPolicyV2 disputeNullifierRegistry", s.v2DisputeRegistry, pins.disputeNullifierRegistry),
+    addressCheck("DisputeProtectionPolicyV2 orchestratorRegistry", s.v2OrchestratorRegistry, pins.orchestratorRegistry),
+    addressCheck("DisputeProtectionPolicyV2 disputeVerifier", s.v2DisputeVerifier, pins.disputeVerifierV2),
+    addressCheck("StakeVaultV2 stakeToken", s.stakeToken, pins.stakeToken),
+    addressCheck("UnifiedPaymentVerifierV5 nullifierRegistry", s.upv5NullifierRegistry, pins.nullifierRegistryV3),
+    addressesCheck("NullifierRegistryV3 writers", s.paymentWriters, [pins.unifiedPaymentVerifierV5]),
+    check("Live enclave witness", s.liveWitnesses.some((w) => sameAddress(w, pins.enclaveSigner)), s.liveWitnesses.join(", ")),
+    ...authorityChecks(s, pins, phase, v3),
+  ];
+}
+
+interface DeploymentEvidence {
+  code: string;
+  transaction: Pick<providers.TransactionResponse, "from" | "to" | "data"> | null;
+  receipt: Pick<providers.TransactionReceipt, "blockNumber" | "status" | "contractAddress" | "transactionHash"> | null;
+}
+
+interface VerifierBindings {
+  nullifierRegistry: string; attestationVerifier: string;
+  domain: { name: string; version: string; chainId: number; verifyingContract: string };
+}
+interface PolicyBindings {
+  stakeVault: string; disputeNullifierRegistry: string; orchestratorRegistry: string; disputeVerifier: string; receiptVerifier: string;
+}
+interface StackBindings {
+  owners: Record<Dppv3DeploymentName, string>;
+  pendingOwners: Record<Exclude<Dppv3DeploymentName, Dppv3DeploymentName.EnclaveAttestationVerifier>, string>;
+  policy: PolicyBindings; dispute: VerifierBindings; receipt: VerifierBindings; witnesses: string[]; threshold: number;
+}
+export interface Dppv3Snapshot extends Dppv3Predecessors {
+  evidence: Record<Dppv3DeploymentName, DeploymentEvidence>;
+  bindings: StackBindings | null;
+}
+
+function runtimeMatches(code: string, artifact: Dppv3Artifact) {
+  return code !== "0x" && code.length === artifact.deployedBytecode.length &&
+    zeroImmutableValues(code, artifact.immutableReferences) === zeroImmutableValues(artifact.deployedBytecode, artifact.immutableReferences);
+}
+
+export async function readDppv3Snapshot(provider: providers.Provider, pins: Dppv3ReleasePins, records: Dppv3Records,
+  artifacts: Dppv3Artifacts, block: number, fromDeployment = false): Promise<Dppv3Snapshot> {
+  const readEvidence = async (name: Dppv3DeploymentName): Promise<DeploymentEvidence> => {
+    const record = records[name];
+    const [code, transaction, receipt] = await Promise.all([provider.getCode(record.address, block),
+      provider.getTransaction(record.transactionHash), provider.getTransactionReceipt(record.transactionHash)]);
+    return { code, transaction, receipt };
+  };
+  const [enclave, dispute, receipt, policy] = await Promise.all(DPPV3_NAMES.map(readEvidence));
+  const evidence = { EnclaveAttestationVerifier: enclave, DisputeVerifierV2ForDppV3: dispute, ReceiptVerifier: receipt,
+    DisputeProtectionPolicyV3: policy };
+  const bytecodeMatches = DPPV3_NAMES.every((name) => runtimeMatches(evidence[name].code, artifacts[name]));
+  const predecessors = await readDppv3Predecessors(provider, pins, block, fromDeployment);
+  if (!bytecodeMatches) {
+    return { ...predecessors, evidence, bindings: null };
+  }
+  const contracts = mapDppv3Names((name) => new Contract(records[name].address, artifacts[name].abi, provider));
+  const options = { blockTag: block };
+  const v3 = contracts.DisputeProtectionPolicyV3;
+  const dv = contracts.DisputeVerifierV2ForDppV3, rv = contracts.ReceiptVerifier, mav = contracts.EnclaveAttestationVerifier;
+  const verifier = async (contract: Contract): Promise<VerifierBindings> => {
+    const [, name, version, chainId, verifyingContract] = await contract.eip712Domain(options);
+    return { nullifierRegistry: await contract.nullifierRegistry(options), attestationVerifier: await contract.attestationVerifier(options),
+      domain: { name, version, chainId: chainId.toNumber(), verifyingContract } };
+  };
+  return { ...predecessors, evidence, bindings: {
+    owners: { EnclaveAttestationVerifier: await mav.owner(options), DisputeVerifierV2ForDppV3: await dv.owner(options),
+      ReceiptVerifier: await rv.owner(options), DisputeProtectionPolicyV3: await v3.owner(options) },
+    pendingOwners: { DisputeVerifierV2ForDppV3: await dv.pendingOwner(options), ReceiptVerifier: await rv.pendingOwner(options),
+      DisputeProtectionPolicyV3: await v3.pendingOwner(options) },
+    policy: { stakeVault: await v3.stakeVault(options), disputeNullifierRegistry: await v3.disputeNullifierRegistry(options),
+      orchestratorRegistry: await v3.orchestratorRegistry(options), disputeVerifier: await v3.disputeVerifier(options),
+      receiptVerifier: await v3.receiptVerifier(options) },
+    dispute: await verifier(dv), receipt: await verifier(rv), witnesses: await mav.witnesses(options),
+    threshold: Number(await mav.requiredSignatures(options)),
+  } };
+}
+
+export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePins, records: Dppv3Records, artifacts: Dppv3Artifacts) {
+  const addresses = dppv3Addresses(pins, records);
+  const checks = DPPV3_NAMES.map((name) => check(`${name} runtime bytecode`, runtimeMatches(snapshot.evidence[name].code, artifacts[name]),
+    `artifact ${DPPV3_ARTIFACTS[name].contract} at ${addresses[name]}`));
+  for (const name of DPPV3_NAMES) {
+    const { transaction, receipt } = snapshot.evidence[name];
+    const args = expectedDppv3Args(name, pins, addresses);
+    const artifact = artifacts[name], record = records[name];
+    const input = utils.hexConcat([artifact.bytecode, new utils.Interface(artifact.abi).encodeDeploy(args)]);
+    checks.push(
+      check(`${name} creation sender`, !!transaction && sameAddress(transaction.from, pins.deployer), transaction?.from ?? "missing transaction"),
+      check(`${name} creation target`, transaction?.to === null, String(transaction?.to)),
+      check(`${name} creation input`, transaction?.data.toLowerCase() === lower(input), record.transactionHash),
+      check(`${name} receipt status`, receipt?.status === 1, String(receipt?.status)),
+      check(`${name} receipt address`, !!receipt?.contractAddress && sameAddress(receipt.contractAddress, record.address), String(receipt?.contractAddress)),
+      check(`${name} receipt block`, !!receipt && receipt.blockNumber === record.receipt.blockNumber && receipt.blockNumber <= snapshot.block,
+        `receipt=${receipt?.blockNumber} record=${record.receipt.blockNumber} snapshot=${snapshot.block}`),
+      check(`${name} receipt hash`, !!receipt && lower(receipt.transactionHash) === lower(record.transactionHash), String(receipt?.transactionHash)),
+      check(`${name} record args`, matchesDppv3Args(record.args, args), JSON.stringify(record.args)),
+    );
+  }
+  const b = snapshot.bindings;
+  if (!b) {
+    if (checks.every((result) => result.ok)) throw new Error("missing DPPV3 stack bindings");
+    return checks;
+  }
+  for (const name of DPPV3_NAMES) {
+    checks.push(addressCheck(`${name} owner`, b.owners[name], pins.governance));
+    if (name !== Dppv3DeploymentName.EnclaveAttestationVerifier) {
+      checks.push(addressCheck(`${name} pendingOwner`, b.pendingOwners[name], constants.AddressZero));
+    }
+  }
+  checks.push(
+    addressCheck("V3 stakeVault", b.policy.stakeVault, pins.stakeVaultV2),
+    addressCheck("V3 disputeNullifierRegistry", b.policy.disputeNullifierRegistry, pins.disputeNullifierRegistry),
+    addressCheck("V3 orchestratorRegistry", b.policy.orchestratorRegistry, pins.orchestratorRegistry),
+    addressCheck("V3 disputeVerifier", b.policy.disputeVerifier, addresses.DisputeVerifierV2ForDppV3),
+    addressCheck("V3 receiptVerifier", b.policy.receiptVerifier, addresses.ReceiptVerifier),
+  );
+  for (const [name, binding, domainName] of [
+    [Dppv3DeploymentName.DisputeVerifierV2ForDppV3, b.dispute, "ZKP2P DisputeVerifier"],
+    [Dppv3DeploymentName.ReceiptVerifier, b.receipt, "ZKP2P ReceiptVerifier"],
+  ] as const) {
+    const domain = binding.domain;
+    checks.push(addressCheck(`${name} nullifierRegistry`, binding.nullifierRegistry, pins.nullifierRegistryV3),
+      addressCheck(`${name} attestationVerifier`, binding.attestationVerifier, addresses.EnclaveAttestationVerifier),
+      check(`${name} EIP-712 domain`, domain.name === domainName && domain.version === "1" && domain.chainId === pins.chainId &&
+        sameAddress(domain.verifyingContract, addresses[name]), JSON.stringify(domain)));
+  }
+  const verifiers = [snapshot.v2DisputeVerifier, b.policy.disputeVerifier, b.policy.receiptVerifier];
+  checks.push(check("Distinct live verifiers", new Set(verifiers.map(lower)).size === 3, verifiers.join(", ")),
+    addressesCheck("EnclaveAttestationVerifier witnesses", b.witnesses, [pins.enclaveSigner]),
+    check("EnclaveAttestationVerifier threshold", b.threshold === 1, String(b.threshold)));
+  return checks;
+}
+
+export function formatDppv3Checks(checks: Dppv3Check[]) {
+  return checks.map(({ name, ok, detail }) => `${ok ? "PASS" : "FAIL"} ${name}: ${detail}`).join("\n");
+}
+
+export function requireDppv3Checks(checks: Dppv3Check[]): void {
+  const failures = checks.filter((result) => !result.ok);
+  if (failures.length) throw new Error(formatDppv3Checks(failures));
+}
+
+export async function verifyDppv3(provider: providers.Provider, pins: Dppv3ReleasePins, records: Dppv3Records,
+  artifacts: Dppv3Artifacts, phase: Dppv3Phase, block: number, fromDeployment = false) {
+  const snapshot = await readDppv3Snapshot(provider, pins, records, artifacts, block, fromDeployment);
+  const checks = [...evaluateDppv3Predecessors(snapshot, pins, phase, records.DisputeProtectionPolicyV3.address),
+    ...evaluateDppv3Stack(snapshot, pins, records, artifacts)];
+  return { checks, block, governance: await resolveGovernance(provider, snapshot.o4Owner, block) };
+}

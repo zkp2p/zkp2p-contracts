@@ -262,6 +262,58 @@ export const UPV5_BASE_STAGING_RELEASE = {
   disputeAttestationVerifier: "0x9855a39aC5975069632e91160d8712CBfF19e864",
 } as const;
 
+/** Lane 50 was read at Base block 64431078. Before each deploy, re-confirm enclaveSigner against
+ * expectedSigner at the environment's attestation-service /attestation endpoint. */
+export const DPPV3_BASE_RELEASE = {
+  chainId: 8453,
+  pinnedBlock: 64431078,
+  controllerCheckpointBlock: 64431078,
+  deployer: "0x41123d6419C7b8e44157f6F3b0088442116641eC",
+  governance: "0x0bC26FF515411396DD588Abd6Ef6846E04470227",
+  orchestratorV4: "0x74c55679268FAfB493864915aD16A320AB8c40Ba",
+  stakeVaultV2: "0x4aDE08EC1098D0d8856dd7bbBBc7789794089A97",
+  stakeVaultV2DeploymentBlock: 53251251,
+  disputeProtectionPolicyV2: "0xB49Fa38C6Bb3C8C51ddb13711BB213cDD9DB1799",
+  disputeVerifierV2: "0x5CB92c837910F3a449303d051cAE1bdbde0CF6A8",
+  nullifierRegistryV3: "0x082a0BfbA45767E9ceae9477ac93220320391A4c",
+  unifiedPaymentVerifierV5: "0xeBF99d9acD577B548faac0324238ED787c87579B",
+  disputeNullifierRegistry: "0xA845615b5203F7a21321DdF5e3a1ca024D93a443",
+  orchestratorRegistry: "0xBe9fED15ED7A4B915C03EFcEcb9662739C3382A9",
+  multiAttestationVerifier: "0x9Fe920b24e50e6a6362BA71a1BeB502A99c402d5",
+  stakeToken: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  retainedDisputeWriters: ["0xbF4B769dB70DBEc89b6b2c44988304a7aD2de4Fc"],
+  retainedControllers: [],
+  enclaveSigner: "0xE078D93bFdd87A8c5C5cCA5905DCbA0Dd7A1F0BD",
+  attestationThreshold: 1,
+} as const;
+
+export const DPPV3_BASE_STAGING_RELEASE = {
+  chainId: 8453,
+  pinnedBlock: 64431078,
+  controllerCheckpointBlock: 64431078,
+  deployer: "0x41123d6419C7b8e44157f6F3b0088442116641eC",
+  governance: "0x41123d6419C7b8e44157f6F3b0088442116641eC",
+  orchestratorV4: "0xd03674d06FB9d66C7F1dc9c8D45ADd314B604F2c",
+  stakeVaultV2: "0xe6314251979b6185c6a1A265de82460EB180821c",
+  stakeVaultV2DeploymentBlock: 53196135,
+  disputeProtectionPolicyV2: "0x0d5a9162161d195577A3a3458524574bb462ccDc",
+  disputeVerifierV2: "0xa78bFd7582c9E6a03E42f91d72924B0d5A8D313b",
+  nullifierRegistryV3: "0x301f236d276343BdBf82605Dd48a9298472aADdA",
+  unifiedPaymentVerifierV5: "0x4f29Ca5c9c4DBB35381cc39eAb620453eFBCF4AF",
+  disputeNullifierRegistry: "0xE0B05a9655AF0f31E32904267baa50FbC7f217ea",
+  orchestratorRegistry: "0xfA6384EB6176cfEC049540526A3d2126C3666d8A",
+  multiAttestationVerifier: "0x9855a39aC5975069632e91160d8712CBfF19e864",
+  stakeToken: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  retainedDisputeWriters: [
+    "0x484fA07F085eb66bb7C2b649Ea9d5894b2B6681c", "0x1a9C442E3Ae99fB08313242fCdA601431027B39C",
+    "0x9dfB75e0ef06Bf757176c5bE3C9537c6ccdB5215",
+  ],
+  /** The staging bonded-release arbitrator, authorised at block 53472830. */
+  retainedControllers: ["0x3CC27551f5722b88CbB8f84a17b05b751039F3c3"],
+  enclaveSigner: "0x66649F896521b0fb487fE2077b4FBDA283d7f19a",
+  attestationThreshold: 1,
+} as const;
+
 // Base staging can carry a reviewed payment-method candidate before the
 // separately approved production activation. Keep the production list above
 // unchanged until that boundary is explicitly authorized.
