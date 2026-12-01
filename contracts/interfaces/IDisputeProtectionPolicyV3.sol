@@ -22,14 +22,15 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         bytes32 holdReason;       // opaque second settlement word; zero disables receipt confirmation
     }
 
-    /// @notice Why `confirmReceipts`, `submitDisputes` or `backWithStake` skipped an entry. Skipped entries are not
+    /// @notice Why `confirmReceipts`, `submitDisputes` or `backWithStake` skipped an entry. Skipped evidence is not
     /// verified.
     enum SkipReason {
         STALE,                    // no open protection: never opened, already released or disputed in full
         ALREADY_CONFIRMED,        // the protection already holds a confirmed releaseAt
         PARTIALLY_DISPUTED,       // a share dispute relocked the remainder until maturity; no receipt releases it and no
                                   // second share dispute takes from it
-        MATURED,                  // a share dispute that leaves a remainder at or after maturity, or a backing of a due hold
+        MATURED,                  // a share dispute that leaves a remainder at or after maturity, or a backing of a hold
+                                  // that is already due
         NOT_DEFERRED              // a backing of a hold that stake already backs
     }
 
@@ -71,9 +72,9 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     function getProtection(bytes32 _intentHash) external view returns (Protection memory);
 
     /**
-     * @notice Releases every listed protection that is due, at min(lock maturity, confirmed releaseAt). A taker's
-     * stake returns to its owner's free stake; a deferred payout is transferred to its recipient, so recipients that
-     * cannot call the vault still get paid.
+     * @notice Releases every listed protection that is due, at min(lock maturity, confirmed releaseAt). Stake, a
+     * taker's or a backer's, returns to its owner's free stake; a deferred payout is transferred to its recipient, so
+     * recipients that cannot call the vault still get paid.
      * @dev Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _intentHashes Protected intents to release; the call reverts if any is missing or not yet due.
      */
@@ -109,12 +110,13 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * and the stake is locked until the hold's original maturity.
      * @dev Anyone may back a hold, with stake they deposited themselves. The stake then takes the payout's place in
      * every way: a dispute pays the maker from it, and a release, receipt or waive unlocks it. It locks the release
-     * amount, or the relocked remainder after a share dispute, so the maker is never covered by less. The hold's
-     * maturity, hold reason and confirmed releaseAt are unchanged.
+     * amount, or the relocked remainder after a share dispute, so the maker is never covered by less. What it locks is
+     * read when the call lands: a share dispute mined first lowers it, and the backer then backs a hold already proven
+     * partly unpaid. The hold's maturity, hold reason and confirmed releaseAt are unchanged.
      * Per entry: no open protection emits `BackingSkipped(STALE)`; one that stake already backs emits
      * `BackingSkipped(NOT_DEFERRED)`; one that `release` can already pay, at its maturity or its confirmed releaseAt,
-     * emits `BackingSkipped(MATURED)`. Not enough free stake, or a recipient that cannot be paid, reverts the whole call. Callers size batches for the block gas limit
-     * and any per-transaction gas cap.
+     * emits `BackingSkipped(MATURED)`. Not enough free stake, or a recipient that cannot be paid, reverts the whole
+     * call. Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _intentHashes Protected intents whose deferred payout to replace.
      */
     function backWithStake(bytes32[] calldata _intentHashes) external;

@@ -278,7 +278,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /// @dev Reads the claim from the `DisputeDetails` head of the evidence data. The verifier has already checked
     /// that data against the signed hash, and `DisputeDetails` is static, so it is the head of every layout a
     /// DisputeVerifier accepts. Right after `resolveLock` the remainder is the lock owner's free stake (the taker's
-    /// stake owner, or the payout recipient that `fundLock` credited), so relocking it cannot fail for lack of stake.
+    /// stake owner, a backer, or the payout recipient that `fundLock` credited), so relocking it cannot fail for lack
+    /// of stake.
     function _submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) internal {
         bytes32 intentHash = _attestation.intentHash;
         ProtectionRecord memory protection = protections[intentHash];
