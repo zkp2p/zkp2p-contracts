@@ -202,6 +202,11 @@ yarn dppv3 <network> build deauthorise  # authorised → untouched
 - **Verifier fault:** governance can point V3 at another verifier with `setDisputeVerifier` or `setPaymentVerifier`, and
   PaymentVerifier at another held-proof verifier with `setHeldAttestationVerifier`. `verify` then fails until the
   records and pins describe the replacement.
+- **Keep PaymentVerifier in step with UPV5.** `verify` and every `build`, `unmount` included, require PaymentVerifier's
+  payment methods to equal UPV5's and both to use the pinned `multiAttestationVerifier`. The payment-method activation
+  flow adds a new rail to UPV5 only, and a held proof on a rail PaymentVerifier lacks reverts. Whenever governance adds
+  or removes a UPV5 method, or rotates UPV5's attestation verifier, make the same change on PaymentVerifier in the same
+  governance step, and update the pin for a rotation, so the rollback batch stays buildable.
 
 ## Rehearsal
 
