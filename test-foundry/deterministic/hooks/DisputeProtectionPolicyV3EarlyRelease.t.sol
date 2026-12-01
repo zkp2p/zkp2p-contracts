@@ -212,7 +212,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         bytes32 dataHash = keccak256(data);
         bytes32 structHash = keccak256(
             abi.encode(
-                keccak256("PaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)"),
+                keccak256("HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)"),
                 id,
                 releaseAmount,
                 dataHash

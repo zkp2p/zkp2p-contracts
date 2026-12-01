@@ -51,6 +51,10 @@ contract PaymentVerifierTest is Test {
     event HeldAttestationVerifierUpdated(address indexed oldVerifier, address indexed newVerifier);
 
     string internal constant THRESHOLD_ERROR = "ThresholdSigVerifierUtils: Not enough valid witness signatures";
+    bytes32 internal constant PAYMENT_TYPEHASH =
+        keccak256("PaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)");
+    bytes32 internal constant HELD_TYPEHASH =
+        keccak256("HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)");
 
     uint256 internal constant ENCLAVE_KEY = 0xA11CE;
     uint256 internal constant SUPPORT_KEY = 0x5A9;
@@ -283,6 +287,28 @@ contract PaymentVerifierTest is Test {
 
     /* ============ Held payment proofs ============ */
 
+    /// @dev After the routing cutover fulfilment proofs are signed for this domain too. A buyer's zero-window
+    /// fulfilment proof over terms they chose, carrying only the payment key fulfilment bound, must not end the hold;
+    /// and a held proof must not fulfil.
+    function test_HeldAndFulfilmentProofsNeverPassAsEachOther() public {
+        _fulfil(INTENT_A, _proof(INTENT_A, _keys(DAY0_KEY), "", ENCLAVE_KEY));
+        IPaymentVerifierV2.IntentSnapshot memory chosen = _snapshot(INTENT_A);
+        chosen.payeeDetails = keccak256("buyer's own account");
+        IPaymentVerifierV2.PaymentDetails memory payment = _payment(PAYMENT_ID);
+        payment.payeeId = chosen.payeeDetails;
+        bytes memory fulfilment =
+            _sign(INTENT_A, AMOUNT, abi.encode(payment, chosen, abi.encode(uint256(0)), _keys(DAY0_KEY)), ENCLAVE_KEY);
+        vm.expectRevert(bytes(THRESHOLD_ERROR));
+        _verifyHeld(INTENT_A, fulfilment);
+
+        bytes memory held = _signHeld(
+            INTENT_B, AMOUNT, abi.encode(_payment(PAYMENT_ID), _snapshot(INTENT_B), bytes(""), _keys(OTHER_KEY)), ENCLAVE_KEY
+        );
+        vm.expectRevert(bytes(THRESHOLD_ERROR));
+        _fulfil(INTENT_B, held);
+        assertFalse(nullifierRegistry.isNullified(OTHER_KEY));
+    }
+
     /// @dev Support's screenshot release fulfilled A with a weak key; the enclave's fresh proof carries the real
     /// payment's key and A's day-0 key. Anyone may submit it, and only the new key is written.
     function test_HeldProofTiesTheFreshPaymentToTheFulfilledOrder() public {
@@ -385,11 +411,16 @@ contract PaymentVerifierTest is Test {
         assertEq(vm.getRecordedLogs().length, 1);
     }
 
+    /// @dev Its type alone refuses it; were it a fulfilment proof, its bound anchor would refuse it too.
     function test_HeldProofCannotFulfilAnyOrder() public {
         _fulfil(INTENT_A, _proof(INTENT_A, _keys(DAY0_KEY), "", ENCLAVE_KEY));
         bytes memory held = _heldProof(INTENT_A, _keys(FRESH_KEY, DAY0_KEY), abi.encode(uint256(0)));
-        vm.expectRevert("Nullifier has already been used");
+        vm.expectRevert(bytes(THRESHOLD_ERROR));
         _fulfil(INTENT_A, held);
+
+        bytes memory sameKeys = _proof(INTENT_A, _keys(FRESH_KEY, DAY0_KEY), abi.encode(uint256(0)), ENCLAVE_KEY);
+        vm.expectRevert("Nullifier has already been used");
+        _fulfil(INTENT_A, sameKeys);
     }
 
     function test_HeldProofTrustsOnlyTheEnclave() public {
@@ -397,12 +428,12 @@ contract PaymentVerifierTest is Test {
         bytes memory data =
             abi.encode(_payment(FRESH_PAYMENT_ID), _snapshot(INTENT_A), abi.encode(uint256(0)), _keys(FRESH_KEY, DAY0_KEY));
 
-        bytes memory supportSigned = _sign(INTENT_A, AMOUNT, data, SUPPORT_KEY);
+        bytes memory supportSigned = _signHeld(INTENT_A, AMOUNT, data, SUPPORT_KEY);
         vm.expectRevert(bytes(THRESHOLD_ERROR));
         _verifyHeld(INTENT_A, supportSigned);
         assertFalse(nullifierRegistry.isNullified(FRESH_KEY));
 
-        _verifyHeld(INTENT_A, _sign(INTENT_A, AMOUNT, data, ENCLAVE_KEY));
+        _verifyHeld(INTENT_A, _signHeld(INTENT_A, AMOUNT, data, ENCLAVE_KEY));
         assertEq(nullifierRegistry.intentHashByNullifier(FRESH_KEY), INTENT_A);
     }
 
@@ -412,7 +443,7 @@ contract PaymentVerifierTest is Test {
         IPaymentVerifierV2.IntentSnapshot memory snapshot = _snapshot(INTENT_A);
         bytes32[] memory keys = _keys(FRESH_KEY, DAY0_KEY);
 
-        bytes memory proof = _sign(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY);
+        bytes memory proof = _signHeld(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY);
         vm.expectRevert("UPV: Attestation hash mismatch");
         _verifyHeld(INTENT_B, proof);
 
@@ -420,25 +451,25 @@ contract PaymentVerifierTest is Test {
         _verifyHeld(bytes32(0), proof);
 
         snapshot.intentHash = INTENT_B;
-        proof = _sign(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY);
+        proof = _signHeld(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY);
         vm.expectRevert("UPV: Snapshot hash mismatch");
         _verifyHeld(INTENT_A, proof);
         snapshot = _snapshot(INTENT_A);
 
         payment.method = keccak256("unknown");
         snapshot.paymentMethod = payment.method;
-        proof = _sign(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY);
+        proof = _signHeld(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY);
         vm.expectRevert("UPV: Invalid payment method");
         _verifyHeld(INTENT_A, proof);
         payment = _payment(FRESH_PAYMENT_ID);
         snapshot = _snapshot(INTENT_A);
 
-        proof = _sign(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), new bytes32[](0)), ENCLAVE_KEY);
+        proof = _signHeld(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), new bytes32[](0)), ENCLAVE_KEY);
         vm.expectRevert("UPV: No nullifiers");
         _verifyHeld(INTENT_A, proof);
 
         IPaymentVerifierV3.PaymentAttestation memory attestation = abi.decode(
-            _sign(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY),
+            _signHeld(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY),
             (IPaymentVerifierV3.PaymentAttestation)
         );
         attestation.data = abi.encode(payment, snapshot, bytes(""), _keys(DAY0_KEY));
@@ -446,7 +477,7 @@ contract PaymentVerifierTest is Test {
         _verifyHeld(INTENT_A, abi.encode(attestation));
 
         (IPaymentVerifierV2.PaymentVerificationResultV2 memory result,) =
-            _verifyHeld(INTENT_A, _sign(INTENT_A, AMOUNT + 1, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY));
+            _verifyHeld(INTENT_A, _signHeld(INTENT_A, AMOUNT + 1, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY));
         assertEq(result.releaseAmount, AMOUNT);
         assertEq(result.attestedReleaseAmount, AMOUNT + 1);
     }
@@ -631,7 +662,7 @@ contract PaymentVerifierTest is Test {
         view
         returns (bytes memory)
     {
-        return _sign(
+        return _signHeld(
             intentHash,
             AMOUNT,
             abi.encode(_payment(FRESH_PAYMENT_ID), _snapshot(intentHash), settlementData, keys),
@@ -644,10 +675,26 @@ contract PaymentVerifierTest is Test {
         view
         returns (bytes memory)
     {
+        return _signAs(PAYMENT_TYPEHASH, intentHash, releaseAmount, data, signerKey);
+    }
+
+    function _signHeld(bytes32 intentHash, uint256 releaseAmount, bytes memory data, uint256 signerKey)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return _signAs(HELD_TYPEHASH, intentHash, releaseAmount, data, signerKey);
+    }
+
+    function _signAs(bytes32 typehash, bytes32 intentHash, uint256 releaseAmount, bytes memory data, uint256 signerKey)
+        internal
+        view
+        returns (bytes memory)
+    {
         bytes32 dataHash = keccak256(data);
         bytes32 structHash = keccak256(
             abi.encode(
-                keccak256("PaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)"),
+                typehash,
                 intentHash,
                 releaseAmount,
                 dataHash

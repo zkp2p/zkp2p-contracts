@@ -50,7 +50,9 @@ interface IPaymentVerifierV3 is IPaymentVerifierV2 {
 
     /**
      * @notice Verifies an enclave-signed proof of an already fulfilled order's payment and binds the proof's
-     * nullifiers to that order. Anyone may call it.
+     * nullifiers to that order. Anyone may call it. The proof is signed as
+     * `HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)`, never as a fulfilment's
+     * `PaymentAttestation`, under the same domain.
      * @dev The proof's last nullifier must already be bound to `intentHash`, which only that order's fulfilment binds;
      * the attestation service puts the order's day-0 evidence nullifier there, which commits to the fulfilled terms.
      * Each other nullifier is bound now; one bound to another intent reverts. Calling it again with the same proof
