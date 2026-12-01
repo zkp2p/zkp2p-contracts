@@ -14,7 +14,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     /// maturity; after a share dispute it holds only the relocked remainder.
     struct Protection {
         address depositor;        // paid on a proven dispute
-        bool deferredPayout;      // the lock holds the recipient's net payout rather than the taker's stake
+        bool deferredPayout;      // the lock holds the recipient's net payout rather than stake
         bytes32 paymentMethod;    // selects the dispute and receipt verification rules
         uint64 releaseAt;         // confirmed early-release time; zero until a receipt is confirmed
         uint256 releaseAmount;    // settled release amount; the unit of a share dispute's claim
@@ -22,13 +22,15 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         bytes32 holdReason;       // opaque second settlement word; zero disables receipt confirmation
     }
 
-    /// @notice Why `confirmReceipts` or `submitDisputes` skipped an entry. Skipped entries are not verified.
+    /// @notice Why `confirmReceipts`, `submitDisputes` or `backWithStake` skipped an entry. Skipped entries are not
+    /// verified.
     enum SkipReason {
         STALE,                    // no open protection: never opened, already released or disputed in full
         ALREADY_CONFIRMED,        // the protection already holds a confirmed releaseAt
         PARTIALLY_DISPUTED,       // a share dispute relocked the remainder until maturity; no receipt releases it and no
                                   // second share dispute takes from it
-        MATURED                   // a share dispute that leaves a remainder, at or after the lock's maturity
+        MATURED,                  // a share dispute that leaves a remainder at or after maturity, or a backing of a due hold
+        NOT_DEFERRED              // a backing of a hold that stake already backs
     }
 
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
@@ -38,6 +40,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     event DisputeResolved(bytes32 indexed intentHash, address indexed stakeOwner, address indexed depositor, uint256 compensatedAmount, bytes32 disputeId);
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
     event DisputeSkipped(bytes32 indexed intentHash, SkipReason reason);
+    event ProtectionBacked(bytes32 indexed intentHash, address indexed stakeOwner, uint256 amount);
+    event BackingSkipped(bytes32 indexed intentHash, SkipReason reason);
     event DisputeVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
     event ReceiptConfirmed(bytes32 indexed intentHash, uint64 releaseAt);
     event ReceiptSkipped(bytes32 indexed intentHash, SkipReason reason);
@@ -99,6 +103,21 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * @param _intentHashes Protected intents to waive.
      */
     function waive(bytes32[] calldata _intentHashes) external;
+
+    /**
+     * @notice Replaces each listed hold's deferred payout with the caller's own free stake: the recipient is paid now,
+     * and the stake is locked until the hold's original maturity.
+     * @dev Anyone may back a hold, with stake they deposited themselves. The stake then takes the payout's place in
+     * every way: a dispute pays the maker from it, and a release, receipt or waive unlocks it. It locks the release
+     * amount, or the relocked remainder after a share dispute, so the maker is never covered by less. The hold's
+     * maturity, hold reason and confirmed releaseAt are unchanged.
+     * Per entry: no open protection emits `BackingSkipped(STALE)`; one that stake already backs emits
+     * `BackingSkipped(NOT_DEFERRED)`; one that `release` can already pay, at its maturity or its confirmed releaseAt,
+     * emits `BackingSkipped(MATURED)`. Not enough free stake, or a recipient that cannot be paid, reverts the whole call. Callers size batches for the block gas limit
+     * and any per-transaction gas cap.
+     * @param _intentHashes Protected intents whose deferred payout to replace.
+     */
+    function backWithStake(bytes32[] calldata _intentHashes) external;
 
     /**
      * @notice Resolves valid dispute evidence into an immediately claimable depositor award.

@@ -19,7 +19,8 @@ import {IStakeVaultV2} from "../interfaces/IStakeVaultV2.sol";
  * @notice Settles OrchestratorV4 payouts against the taker's stake, or defers them, for the signed dispute window.
  * A proven dispute pays the maker only the unpaid share of the release, and an enclave-signed receipt confirmation
  * releases the hold early when it matches the signed, nonzero hold reason recorded at settlement. A depositor can
- * waive their own protection at any time.
+ * waive their own protection at any time. Anyone can put their own stake behind a deferred payout, which then goes to
+ * its recipient while the stake stays locked until the hold's maturity.
  * @dev DisputeProtectionPolicyV2 plus the settled release amount, which makes share disputes possible, and a confirmed
  * releaseAt per protection, which makes it due at min(lock maturity, releaseAt). A share dispute pays the maker's
  * share and relocks the paid remainder until maturity, so the paid part stays disputable; a full dispute stays
@@ -181,6 +182,29 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /// @inheritdoc IDisputeProtectionPolicyV3
+    /// @dev A staked lock backs the release amount, as one opened at settlement does; after a share dispute only the
+    /// relocked remainder is left to back. The payout leaves before the stake is locked because both use the intent's
+    /// lock id; a backer without enough free stake reverts the whole call, payout included.
+    function backWithStake(bytes32[] calldata _intentHashes) external override nonReentrant {
+        for (uint256 i = 0; i < _intentHashes.length; i++) {
+            bytes32 intentHash = _intentHashes[i];
+            ProtectionRecord storage protection = protections[intentHash];
+            (, uint256 lockAmount, uint64 maturesAt) = stakeVault.locks(intentHash);
+            (bool skipped, SkipReason reason) = _backingSkip(protection, maturesAt);
+            if (skipped) {
+                emit BackingSkipped(intentHash, reason);
+                continue;
+            }
+            uint256 backing = protection.partiallyDisputed ? lockAmount : protection.releaseAmount;
+
+            protection.deferredPayout = false;
+            stakeVault.payOutLock(intentHash);
+            stakeVault.lockStake(msg.sender, intentHash, backing, maturesAt);
+            emit ProtectionBacked(intentHash, msg.sender, backing);
+        }
+    }
+
+    /// @inheritdoc IDisputeProtectionPolicyV3
     function submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) external override nonReentrant {
         if (protections[_attestation.intentHash].depositor == address(0)) {
             revert ProtectionNotFound(_attestation.intentHash);
@@ -310,13 +334,27 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         if (leavesRemainder && block.timestamp >= maturesAt) return (true, SkipReason.MATURED);
     }
 
+    /// @dev Whether stake can no longer replace a hold's deferred payout.
+    function _backingSkip(ProtectionRecord storage _protection, uint64 _maturesAt)
+        internal view returns (bool skipped, SkipReason reason)
+    {
+        if (_protection.depositor == address(0)) return (true, SkipReason.STALE);
+        if (!_protection.deferredPayout) return (true, SkipReason.NOT_DEFERRED);
+        if (block.timestamp >= _dueAt(_protection, _maturesAt)) return (true, SkipReason.MATURED);
+    }
+
+    /// @dev When anyone may release the hold: its confirmed release time when that is earlier, else its maturity.
+    function _dueAt(ProtectionRecord storage _protection, uint64 _maturesAt) internal view returns (uint64) {
+        uint64 releaseAt = _protection.releaseAt;
+        return releaseAt != 0 && releaseAt < _maturesAt ? releaseAt : _maturesAt;
+    }
+
     function _release(bytes32 _intentHash) internal {
         ProtectionRecord storage protection = protections[_intentHash];
         if (protection.depositor == address(0)) revert ProtectionNotFound(_intentHash);
 
         (,, uint64 maturesAt) = stakeVault.locks(_intentHash);
-        uint64 releaseAt = protection.releaseAt;
-        uint64 dueAt = releaseAt != 0 && releaseAt < maturesAt ? releaseAt : maturesAt;
+        uint64 dueAt = _dueAt(protection, maturesAt);
         if (block.timestamp < dueAt) revert NotMatured(dueAt, uint64(block.timestamp));
 
         _closeAndPay(_intentHash, protection.deferredPayout);

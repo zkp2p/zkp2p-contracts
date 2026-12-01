@@ -9,6 +9,7 @@ import {IDisputeProtectionPolicyV3 as P} from "contracts/interfaces/IDisputeProt
 import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
 import {IIntentSettlementPolicy as S} from "contracts/interfaces/IIntentSettlementPolicy.sol";
 import {IReceiptVerifier} from "contracts/interfaces/IReceiptVerifier.sol";
+import {IStakeVaultV2} from "contracts/interfaces/IStakeVaultV2.sol";
 import {StakeVaultV2} from "contracts/StakeVaultV2.sol";
 import {USDCMock} from "contracts/mocks/USDCMock.sol";
 import {NullifierRegistry} from "contracts/registries/NullifierRegistry.sol";
@@ -178,8 +179,7 @@ contract DisputeProtectionPolicyV3Handler is Test {
         bytes32 intentHash = intents[index % intents.length];
         (address owner,, uint64 maturesAt) = vault.locks(intentHash);
         if (warpToDue && owner != address(0)) {
-            uint64 releaseAt = policy.getProtection(intentHash).releaseAt;
-            uint64 dueAt = releaseAt != 0 && releaseAt < maturesAt ? releaseAt : maturesAt;
+            uint64 dueAt = _dueAt(policy.getProtection(intentHash).releaseAt, maturesAt);
             if (block.timestamp < dueAt) vm.warp(dueAt);
         }
         uint256 ownerBefore = _ownerValue(owner);
@@ -203,6 +203,40 @@ contract DisputeProtectionPolicyV3Handler is Test {
         uint256 paid = _ownerValue(owner) - ownerBefore;
         assertEq(paid, remaining, "waiver did not pay the remaining lock");
         delivered[intentHash] += paid;
+    }
+
+    /// @dev Pays the deferred payout and puts a backer's stake in its place, never for less than it replaces.
+    function backWithStake(uint256 index, uint256 backerSeed, bool addStake) external {
+        if (intents.length == 0) return;
+        bytes32 intentHash = intents[index % intents.length];
+        address backer = owners[backerSeed % 3];
+        P.Protection memory protection = policy.getProtection(intentHash);
+        (address owner, uint256 amount, uint64 maturesAt) = vault.locks(intentHash);
+        if (addStake && protection.deferredPayout) _deposit(backer, protection.releaseAmount);
+        uint256 ownerBefore = owner == address(0) ? 0 : token.balanceOf(owner);
+        vm.prank(backer);
+        try policy.backWithStake(_ids(intentHash)) {
+            (address newOwner, uint256 newAmount, uint64 newMaturity) = vault.locks(intentHash);
+            if (!protection.deferredPayout || block.timestamp >= _dueAt(protection.releaseAt, maturesAt)) {
+                assertEq(newOwner, owner, "a skipped backing changed the lock");
+                assertEq(newAmount, amount, "a skipped backing changed the amount");
+                return;
+            }
+            assertEq(newOwner, backer, "backing locked someone else's stake");
+            assertGe(newAmount, amount, "backing covers the maker by less");
+            assertEq(newMaturity, maturesAt, "backing moved the maturity");
+            assertEq(token.balanceOf(owner) - ownerBefore, amount, "backing paid something else");
+            assertFalse(policy.getProtection(intentHash).deferredPayout);
+            delivered[intentHash] += amount;
+            originalLock[intentHash] += newAmount;
+        } catch (bytes memory reason) {
+            _expect(
+                reason,
+                IStakeVaultV2.InsufficientFreeStake.selector,
+                IStakeVaultV2.InsufficientFreeStake.selector,
+                IStakeVaultV2.InsufficientFreeStake.selector
+            );
+        }
     }
 
     function warp(uint256 rawSeconds) external {
@@ -261,6 +295,10 @@ contract DisputeProtectionPolicyV3Handler is Test {
     }
 
     /// @dev Value a release hands a lock owner: tokens for a deferred payout, free stake for a stake lock.
+    function _dueAt(uint64 releaseAt, uint64 maturesAt) internal pure returns (uint64) {
+        return releaseAt != 0 && releaseAt < maturesAt ? releaseAt : maturesAt;
+    }
+
     function _ownerValue(address owner) internal view returns (uint256) {
         if (owner == address(0)) return 0;
         return token.balanceOf(owner) + vault.freeStake(owner);
@@ -326,7 +364,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
 
     function setUp() public {
         handler = new DisputeProtectionPolicyV3Handler();
-        bytes4[] memory selectors = new bytes4[](9);
+        bytes4[] memory selectors = new bytes4[](10);
         selectors[0] = handler.settle.selector;
         selectors[1] = handler.shareDispute.selector;
         selectors[2] = handler.fullDispute.selector;
@@ -336,6 +374,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
         selectors[6] = handler.claimDepositorAward.selector;
         selectors[7] = handler.waive.selector;
         selectors[8] = handler.disputeBatch.selector;
+        selectors[9] = handler.backWithStake.selector;
         targetSelector(FuzzSelector(address(handler), selectors));
         targetContract(address(handler));
     }

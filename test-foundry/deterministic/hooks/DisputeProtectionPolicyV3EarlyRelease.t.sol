@@ -35,6 +35,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     );
     event ReceiptConfirmed(bytes32 indexed intentHash, uint64 releaseAt);
     event ReceiptSkipped(bytes32 indexed intentHash, P.SkipReason reason);
+    event BackingSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event ReceiptVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
     event ReceiptPayoutFailed(bytes32 indexed intentHash);
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
@@ -53,6 +54,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     bytes32 internal constant ID2 = keccak256("second");
     bytes32 internal constant ID3 = keccak256("third");
     address internal constant TAKER = address(0x11);
+    address internal constant BACKER = address(0x55);
     address internal constant RECIPIENT = address(0x22);
     address internal constant DEPOSITOR = address(0x33);
     address internal constant STRANGER = address(0x44);
@@ -504,6 +506,64 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
 
         assertEq(token.balanceOf(RECIPIENT), NET);
         _assertNothingStranded();
+    }
+
+    /* ============ Receipts and backed holds ============ */
+
+    function _back(bytes32 id) internal {
+        vm.prank(BACKER);
+        policy.backWithStake(_ids(id));
+    }
+
+    function test_BackingKeepsAConfirmedReleaseTime() public {
+        _settleDeferred(ID, RECIPIENT);
+        uint64 releaseAt = START + 2 days;
+        policy.confirmReceipts(_batch(_receipt(ID, releaseAt)));
+        _stake(BACKER, GROSS);
+        _back(ID);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertEq(policy.getProtection(ID).releaseAt, releaseAt);
+
+        vm.warp(releaseAt - 1);
+        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, releaseAt, releaseAt - 1));
+        policy.release(_ids(ID));
+        vm.warp(releaseAt);
+        policy.release(_ids(ID));
+        assertEq(vault.freeStake(BACKER), GROSS);
+        assertEq(policy.getProtection(ID).depositor, address(0));
+    }
+
+    function test_BackingSkipsAHoldWhoseConfirmedReleaseIsDue() public {
+        _settleDeferred(ID, RECIPIENT);
+        uint64 releaseAt = START + 2 days;
+        policy.confirmReceipts(_batch(_receipt(ID, releaseAt)));
+        _stake(BACKER, 2 * GROSS);
+
+        vm.warp(releaseAt);
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit BackingSkipped(ID, P.SkipReason.MATURED);
+        _back(ID);
+        assertEq(vault.freeStake(BACKER), 2 * GROSS);
+        assertTrue(policy.getProtection(ID).deferredPayout);
+        policy.release(_ids(ID));
+        assertEq(token.balanceOf(RECIPIENT), NET);
+
+        _settleDeferred(ID2, RECIPIENT);
+        policy.confirmReceipts(_batch(_receipt(ID2, uint64(block.timestamp) + 2 days)));
+        vm.warp(block.timestamp + 2 days - 1);
+        _back(ID2);
+        assertEq(token.balanceOf(RECIPIENT), 2 * NET);
+        assertFalse(policy.getProtection(ID2).deferredPayout);
+    }
+
+    function test_ReceiptOnABackedHoldUnlocksTheBackersStake() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        _back(ID);
+        policy.confirmReceipts(_batch(_receipt(ID, START)));
+        assertEq(vault.freeStake(BACKER), GROSS);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertEq(policy.getProtection(ID).depositor, address(0));
     }
 
     function test_EmptyBatchDoesNothing() public {

@@ -11,6 +11,7 @@ import {DisputeProtectionPolicyV3} from "contracts/hooks/DisputeProtectionPolicy
 import {IDisputeProtectionPolicyV3 as P} from "contracts/interfaces/IDisputeProtectionPolicyV3.sol";
 import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
 import {IIntentSettlementPolicy as S} from "contracts/interfaces/IIntentSettlementPolicy.sol";
+import {IStakeVaultV2} from "contracts/interfaces/IStakeVaultV2.sol";
 import {StakeVaultV2} from "contracts/StakeVaultV2.sol";
 import {USDCMock} from "contracts/mocks/USDCMock.sol";
 import {NullifierRegistry} from "contracts/registries/NullifierRegistry.sol";
@@ -41,6 +42,8 @@ contract DisputeProtectionPolicyV3Test is Test {
     );
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
     event DisputeSkipped(bytes32 indexed intentHash, P.SkipReason reason);
+    event ProtectionBacked(bytes32 indexed intentHash, address indexed stakeOwner, uint256 amount);
+    event BackingSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event DisputeVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
 
     uint64 internal constant START = 1000;
@@ -59,6 +62,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     address internal constant RECIPIENT = address(0x22);
     address internal constant DEPOSITOR = address(0x33);
     address internal constant STRANGER = address(0x44);
+    address internal constant BACKER = address(0x55);
     string internal constant REENTRANT_CALL = "ReentrancyGuard: reentrant call";
     string internal constant BLACKLISTED = "Blacklistable: account is blacklisted";
 
@@ -1167,6 +1171,293 @@ contract DisputeProtectionPolicyV3Test is Test {
         _assertOpen(ID, false);
         _assertLock(ID, address(0), 0, 0);
         _assertNothingStranded();
+    }
+
+    /* ============ Backing a deferred payout with stake ============ */
+
+    function _back(address backer, bytes32 id) internal {
+        vm.prank(backer);
+        policy.backWithStake(_ids(id));
+    }
+
+    function _expectBackingSkip(bytes32 id, P.SkipReason reason) internal {
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit BackingSkipped(id, reason);
+    }
+
+    function test_AnyoneCanBackADeferredPayoutWithTheirOwnStake() public {
+        address[4] memory backers = [BACKER, TAKER, RECIPIENT, DEPOSITOR];
+        for (uint256 index; index < backers.length; ++index) {
+            uint256 snapshot = vm.snapshotState();
+            address backer = backers[index];
+            _settleDeferred(ID, RECIPIENT);
+            _stake(backer, GROSS + 5e6);
+            vm.warp(START + 5 days);
+
+            vm.expectEmit(true, true, true, true, address(policy));
+            emit ProtectionBacked(ID, backer, GROSS);
+            _back(backer, ID);
+
+            assertEq(token.balanceOf(RECIPIENT), NET);
+            _assertLock(ID, backer, GROSS, MATURES_AT);
+            assertEq(vault.freeStake(backer), 5e6);
+            P.Protection memory protection = policy.getProtection(ID);
+            assertEq(protection.depositor, DEPOSITOR);
+            assertFalse(protection.deferredPayout);
+            assertEq(protection.releaseAmount, GROSS);
+            assertEq(protection.releaseAt, 0);
+            _assertNothingStranded();
+            vm.revertToState(snapshot);
+        }
+    }
+
+    function test_BackingKeepsTheHoldsOtherTerms() public {
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        context.settlementData = abi.encode(uint256(WINDOW), keccak256("reason"));
+        assertEq(policy.settleIntent(context), address(vault));
+        token.transfer(address(vault), NET);
+        policy.onDeferredPayoutFunded(context);
+        P.Protection memory beforeBacking = policy.getProtection(ID);
+        _stake(BACKER, GROSS);
+        _back(BACKER, ID);
+        P.Protection memory backed = policy.getProtection(ID);
+        assertEq(backed.holdReason, keccak256("reason"));
+        assertEq(backed.paymentMethod, beforeBacking.paymentMethod);
+        assertEq(backed.releaseAmount, beforeBacking.releaseAmount);
+        assertEq(backed.partiallyDisputed, beforeBacking.partiallyDisputed);
+    }
+
+    function test_BackedHoldReleasesTheStakeAtTheOriginalMaturity() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        vm.warp(MATURES_AT - 1);
+        _back(BACKER, ID);
+        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT, MATURES_AT - 1));
+        policy.release(_ids(ID));
+
+        vm.warp(MATURES_AT);
+        policy.release(_ids(ID));
+        assertEq(vault.freeStake(BACKER), GROSS);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        _assertOpen(ID, false);
+        vm.prank(BACKER);
+        vault.withdrawStake(GROSS);
+        assertEq(token.balanceOf(BACKER), GROSS);
+        _assertNothingStranded();
+    }
+
+    function test_DisputeAfterBackingPaysTheMakerFromTheBackersStake() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS + 1e6);
+        _back(BACKER, ID);
+        IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit DisputeResolved(ID, BACKER, DEPOSITOR, GROSS, _disputeId(ID));
+        policy.submitDispute(attestation);
+        assertEq(vault.claimable(DEPOSITOR), GROSS);
+        assertEq(vault.stakeBalance(BACKER), 1e6);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        _assertOpen(ID, false);
+        _assertNothingStranded();
+    }
+
+    function test_ShareDisputeAfterBackingRelocksTheBackersRemainder() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        _back(BACKER, ID);
+        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        assertEq(vault.claimable(DEPOSITOR), 24e6);
+        _assertLock(ID, BACKER, GROSS - 24e6, MATURES_AT);
+        _assertPartiallyDisputed(ID, false);
+        vm.warp(MATURES_AT);
+        policy.release(_ids(ID));
+        assertEq(vault.freeStake(BACKER), GROSS - 24e6);
+        _assertNothingStranded();
+    }
+
+    /// @dev What is left of the payout is paid, and only that remainder needs backing: the maker already has the rest.
+    function test_BackingAfterAShareDisputeBacksTheRemainder() public {
+        _settleDeferred(ID, RECIPIENT);
+        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        uint256 remainder = NET - DEFERRED_SHARE;
+        _stake(BACKER, remainder);
+        _back(BACKER, ID);
+        assertEq(token.balanceOf(RECIPIENT), remainder);
+        _assertLock(ID, BACKER, remainder, MATURES_AT);
+        _assertPartiallyDisputed(ID, false);
+
+        IDisputeVerifier.DisputeAttestation memory second = _dispute(ID, 10e6, SHARE, keccak256("another-scan"));
+        vm.expectRevert(abi.encodeWithSelector(P.AlreadyPartiallyDisputed.selector, ID));
+        policy.submitDispute(second);
+        policy.submitDispute(_dispute(ID, 1, USD, REVERSAL_ID));
+        assertEq(vault.claimable(DEPOSITOR), NET);
+        assertEq(vault.stakeBalance(BACKER), 0);
+        _assertNothingStranded();
+    }
+
+    function test_WaiveAfterBackingUnlocksTheBackersStake() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        _back(BACKER, ID);
+        vm.expectRevert(abi.encodeWithSelector(P.UnauthorizedDepositor.selector, ID, BACKER));
+        vm.prank(BACKER);
+        policy.waive(_ids(ID));
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(ID));
+        assertEq(vault.freeStake(BACKER), GROSS);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        _assertOpen(ID, false);
+        _assertNothingStranded();
+    }
+
+    function test_BackingSkipsHoldsItCannotReplace() public {
+        bytes32 staked = keccak256("staked");
+        bytes32 released = keccak256("released");
+        bytes32 unknown = keccak256("unknown");
+        _settleStaked(staked);
+        _settleDeferred(released, RECIPIENT);
+        _settleDeferred(ID, RECIPIENT);
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(released));
+        _stake(BACKER, GROSS);
+
+        bytes32[] memory ids = new bytes32[](5);
+        (ids[0], ids[1], ids[2], ids[3], ids[4]) = (unknown, released, staked, ID, ID);
+        _expectBackingSkip(unknown, P.SkipReason.STALE);
+        _expectBackingSkip(released, P.SkipReason.STALE);
+        _expectBackingSkip(staked, P.SkipReason.NOT_DEFERRED);
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit ProtectionBacked(ID, BACKER, GROSS);
+        _expectBackingSkip(ID, P.SkipReason.NOT_DEFERRED);
+        vm.prank(BACKER);
+        policy.backWithStake(ids);
+        _assertLock(staked, TAKER, GROSS, MATURES_AT);
+        _assertLock(ID, BACKER, GROSS, MATURES_AT);
+        assertEq(token.balanceOf(RECIPIENT), 2 * NET);
+        _assertNothingStranded();
+    }
+
+    /// @dev At maturity the payout is simply due: `release` pays it, and no stake is locked for nothing.
+    function test_BackingSkipsAMaturedHold() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        vm.warp(MATURES_AT);
+        _expectBackingSkip(ID, P.SkipReason.MATURED);
+        _back(BACKER, ID);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+        assertEq(vault.freeStake(BACKER), GROSS);
+        policy.release(_ids(ID));
+        assertEq(token.balanceOf(RECIPIENT), NET);
+    }
+
+    function test_BackingWithoutEnoughStakeRevertsEveryPayoutOfTheBatch() public {
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, RECIPIENT);
+        bytes32[] memory ids = new bytes32[](2);
+        (ids[0], ids[1]) = (ID, ID2);
+        _stake(BACKER, 2 * GROSS - 1);
+        vm.expectRevert(
+            abi.encodeWithSelector(IStakeVaultV2.InsufficientFreeStake.selector, BACKER, GROSS - 1, GROSS)
+        );
+        vm.prank(BACKER);
+        policy.backWithStake(ids);
+        assertEq(token.balanceOf(RECIPIENT), 0);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+        _assertLock(ID2, RECIPIENT, NET, MATURES_AT);
+        assertTrue(policy.getProtection(ID).deferredPayout);
+        assertEq(vault.freeStake(BACKER), 2 * GROSS - 1);
+
+        _stake(BACKER, 1);
+        vm.prank(BACKER);
+        policy.backWithStake(ids);
+        assertEq(vault.freeStake(BACKER), 0);
+        assertEq(token.balanceOf(RECIPIENT), 2 * NET);
+        _assertNothingStranded();
+    }
+
+    /// @dev The maker is never covered by less than before, so the net payout alone cannot back a hold.
+    function test_BackingNeedsTheReleaseAmountNotTheNetPayout() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, NET);
+        vm.expectRevert(abi.encodeWithSelector(IStakeVaultV2.InsufficientFreeStake.selector, BACKER, NET, GROSS));
+        _back(BACKER, ID);
+    }
+
+    /// @dev Stake already locked elsewhere, or only selected by a taker, backs nothing.
+    function test_BackingUsesOnlyTheCallersOwnFreeStake() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        vm.prank(BACKER);
+        vault.setTakerAuthorization(TAKER, true);
+        vm.prank(TAKER);
+        vault.selectStakeOwner(BACKER);
+        vm.expectRevert(abi.encodeWithSelector(IStakeVaultV2.InsufficientFreeStake.selector, TAKER, 0, GROSS));
+        _back(TAKER, ID);
+
+        assertEq(policy.settleIntent(_context(ID2, RECIPIENT)), address(0));
+        _assertLock(ID2, BACKER, GROSS, MATURES_AT);
+        vm.expectRevert(abi.encodeWithSelector(IStakeVaultV2.InsufficientFreeStake.selector, BACKER, 0, GROSS));
+        _back(BACKER, ID);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+    }
+
+    function test_BackingRevertsForARecipientThatCannotBePaid() public {
+        BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
+        _deploy(blacklistToken);
+        _settleDeferred(ID, RECIPIENT);
+        _stake(BACKER, GROSS);
+        blacklistToken.setBlacklisted(RECIPIENT, true);
+        vm.expectRevert(bytes(BLACKLISTED));
+        _back(BACKER, ID);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+        assertTrue(policy.getProtection(ID).deferredPayout);
+        assertEq(vault.freeStake(BACKER), GROSS);
+    }
+
+    /// @dev The payout leaves before the stake is locked, so its recipient must find nothing to take twice, even when
+    /// it is the backer.
+    function test_BackingPayoutHookCannotPayTwiceOrMoveTheStake() public {
+        PayoutHookTokenMock hookToken = new PayoutHookTokenMock();
+        _deploy(hookToken);
+        ReentrantPayoutRecipientMock recipient = new ReentrantPayoutRecipientMock();
+        _settleDeferred(ID, address(recipient));
+        _settleDeferred(ID2, RECIPIENT);
+        _stake(address(recipient), GROSS);
+        bytes[] memory payloads = new bytes[](5);
+        payloads[0] = abi.encodeCall(DisputeProtectionPolicyV3.backWithStake, (_ids(ID)));
+        payloads[1] = abi.encodeCall(DisputeProtectionPolicyV3.release, (_ids(ID)));
+        payloads[2] = abi.encodeCall(DisputeProtectionPolicyV3.backWithStake, (_ids(ID2)));
+        payloads[3] = abi.encodeCall(DisputeProtectionPolicyV3.submitDispute, (_dispute(ID, 1, USD)));
+        payloads[4] = abi.encodeCall(DisputeProtectionPolicyV3.waive, (_ids(ID)));
+        recipient.arm(address(policy), payloads);
+        hookToken.setHookTarget(address(recipient));
+
+        _back(address(recipient), ID);
+        assertEq(recipient.hookCalls(), 1);
+        assertEq(recipient.reentrySuccesses(), 0);
+        for (uint256 index; index < payloads.length; ++index) {
+            assertEq(recipient.failure(index), abi.encodeWithSignature("Error(string)", REENTRANT_CALL));
+        }
+        assertEq(hookToken.balanceOf(address(recipient)), NET);
+        _assertLock(ID, address(recipient), GROSS, MATURES_AT);
+        _assertNothingStranded();
+    }
+
+    function test_BackingPayoutHookCannotWithdrawTheStakeItPromised() public {
+        PayoutHookTokenMock hookToken = new PayoutHookTokenMock();
+        _deploy(hookToken);
+        ReentrantPayoutRecipientMock recipient = new ReentrantPayoutRecipientMock();
+        _settleDeferred(ID, address(recipient));
+        _stake(address(recipient), GROSS);
+        bytes[] memory payloads = new bytes[](1);
+        payloads[0] = abi.encodeCall(StakeVaultV2.withdrawStake, (GROSS));
+        recipient.arm(address(vault), payloads);
+        hookToken.setHookTarget(address(recipient));
+
+        _back(address(recipient), ID);
+        assertEq(recipient.reentrySuccesses(), 0);
+        assertEq(recipient.failure(0), abi.encodeWithSignature("Error(string)", REENTRANT_CALL));
+        _assertLock(ID, address(recipient), GROSS, MATURES_AT);
     }
 
     /* ============ Release ============ */
