@@ -140,7 +140,7 @@ function harness({ mode = "execute", selectedTag = tag, network = "base_staging"
     hardhat: dependencies.hardhat,
     "../../deploy/31_deploy_v3_payment_binding_stack": binding,
     "../../deploy/47_deploy_unified_payment_verifier_v4": { upv4RoutesActive: async () => false },
-    "../../deploy/49_deploy_unified_payment_verifier_v5_stack": { upv5RoutesActive: async () => false },
+    "./49_deploy_unified_payment_verifier_v5_stack": { upv5RoutesActive: async () => false },
     "../parameters": parameters,
   }, env).default;
   return {
@@ -197,7 +197,7 @@ test("the mounted lane preserves local deployment and skip behavior", async () =
     hardhat: { ethers },
     "../../deploy/31_deploy_v3_payment_binding_stack": { default: historical },
     "../../deploy/47_deploy_unified_payment_verifier_v4": { upv4RoutesActive: async () => false },
-    "../../deploy/49_deploy_unified_payment_verifier_v5_stack": { upv5RoutesActive: async () => false },
+    "./49_deploy_unified_payment_verifier_v5_stack": { upv5RoutesActive: async () => false },
     "../parameters": parameters,
   }, {}).default;
   const hre = { deployments: { getNetworkName: () => "localhost" } };
@@ -253,7 +253,7 @@ test("the lane 31 wrapper defers to active UPV4 and preserves frozen live checks
           return bindingReady();
         },
       },
-      "../../deploy/49_deploy_unified_payment_verifier_v5_stack": { upv5RoutesActive: async () => false },
+      "./49_deploy_unified_payment_verifier_v5_stack": { upv5RoutesActive: async () => false },
       "../../deploy/47_deploy_unified_payment_verifier_v4": {
         upv4RoutesActive: async (actual) => {
           assert.equal(actual, hre);
@@ -370,7 +370,7 @@ test("the lane 31 wrapper defers to active UPV5 before probing UPV4", async () =
       "../../deploy/47_deploy_unified_payment_verifier_v4": {
         upv4RoutesActive: async () => assert.fail("UPV4 probe must not run once UPV5 is routed"),
       },
-      "../../deploy/49_deploy_unified_payment_verifier_v5_stack": {
+      "./49_deploy_unified_payment_verifier_v5_stack": {
         upv5RoutesActive: async (actual) => { assert.equal(actual, hre); upv5Checks++; return true; },
       },
       "../parameters": parameters,

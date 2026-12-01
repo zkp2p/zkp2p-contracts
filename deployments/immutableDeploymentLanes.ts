@@ -130,6 +130,15 @@ export const IMMUTABLE_DEPLOYMENT_LANES = {
     retired: false,
     tags: ["44_deploy_fx_rate_feeds", "FxRateFeeds"],
   },
+  // Executed on Base staging (db7ba23e) and Base (55acc864a) 2026-11-25, same bytes. The wrapper keeps its live
+  // re-verification and accepts lane 50's PaymentVerifier as NullifierRegistryV3's writer after UPV5.
+  "49_deploy_unified_payment_verifier_v5_stack.ts": {
+    deployedSourceSha: "55acc864a0f70bcce6b2e2c1511bcce2d5b3927e",
+    sha256: "d21456525b6f46f78556af21b87d22b01af20f468a19ec82ac68a24b82211f04",
+    activeSource: "deployments/activeDeploymentLanes/49_deploy_unified_payment_verifier_v5_stack.ts",
+    retired: false,
+    tags: ["49_deploy_unified_payment_verifier_v5_stack", "UnifiedPaymentVerifierV5Stack"],
+  },
 } as const;
 
 export type DeploymentLanes = Readonly<

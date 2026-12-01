@@ -12,6 +12,7 @@ import {
   Upv5CheckMode, Upv5CheckPhase, Upv5Snapshot, evaluateUpv5Postconditions, formatUpv5Checks, readUpv5Snapshot,
   routingStateFromSnapshot,
 } from "../deployments/upv5Postconditions";
+import { recordedDppv3PaymentVerifier } from "../deployments/dppv3Release";
 import { getActivePaymentMethods } from "../deployments/parameters";
 import { DEPLOYER_SIGNER, getDeployerAccounts, getDeployerKms } from "../utils/deployerKeys";
 import { KmsDigestSigner, KmsSigner, awsKmsApi } from "../utils/kmsSigner";
@@ -95,9 +96,11 @@ async function main(args: string[]): Promise<void> {
   const snapshot = await readUpv5Snapshot(provider, addresses);
   let journal = readUpv5StagingJournal(ROOT);
   const bindings = readUpv5Bindings(ROOT, NETWORK, addresses);
+  const expected = { governance: pins.governance, bindings,
+    dppv3PaymentVerifier: recordedDppv3PaymentVerifier(resolve(ROOT, "deployments"), NETWORK) };
   const catalogOf = (planned: Upv5StagingJournal | null): Upv5CatalogPlan | null =>
     planned ? { source: UPV5_STAGING_JOURNAL_PATH, routes: planned.routes } : null;
-  const checks = evaluateUpv5Postconditions(snapshot, addresses, { governance: pins.governance, bindings, catalog: catalogOf(journal) });
+  const checks = evaluateUpv5Postconditions(snapshot, addresses, { ...expected, catalog: catalogOf(journal) });
   const deploymentFailures = checks.filter((check) => check.phase === Upv5CheckPhase.Deployment && !check.ok);
   if (deploymentFailures.length > 0) {
     throw new Error(`The deployed UPV5 stack is not ready for the cutover:\n${formatUpv5Checks(deploymentFailures, Upv5CheckMode.Post)}`);
@@ -176,7 +179,7 @@ async function main(args: string[]): Promise<void> {
   }
 
   const after = await readUpv5Snapshot(provider, addresses);
-  const result = evaluateUpv5Postconditions(after, addresses, { governance: pins.governance, bindings, catalog: catalogOf(journal) });
+  const result = evaluateUpv5Postconditions(after, addresses, { ...expected, catalog: catalogOf(journal) });
   process.stdout.write(`\nPost-check at block ${after.blockNumber}:\n${formatUpv5Checks(result, Upv5CheckMode.Post)}`);
   if (result.some((check) => !check.ok)) process.exitCode = 1;
 }

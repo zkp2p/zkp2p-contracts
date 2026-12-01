@@ -537,3 +537,56 @@ test("upv5RoutesActive is false before the cutover and exact after it", (context
     assert.throws(() => lane.assertUpv5RoutesActive({ ...active, ...mutation }, upv5), error);
   }
 });
+
+test("the mounted lane 49 wrapper accepts lane 50's PaymentVerifier after UPV5 as V3's only other writer", async (context) => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  const { IMMUTABLE_DEPLOYMENT_LANES } = require("../deployments/immutableDeploymentLanes.ts");
+  const { DPPV3_NAMES } = require("../deployments/dppv3Release.ts");
+  const wrapper = require("../deployments/activeDeploymentLanes/49_deploy_unified_payment_verifier_v5_stack.ts");
+  assert.equal(IMMUTABLE_DEPLOYMENT_LANES["49_deploy_unified_payment_verifier_v5_stack.ts"].activeSource,
+    "deployments/activeDeploymentLanes/49_deploy_unified_payment_verifier_v5_stack.ts");
+  assert.deepEqual(wrapper.default.tags, ["49_deploy_unified_payment_verifier_v5_stack", "UnifiedPaymentVerifierV5Stack"]);
+  const f = laneFixture(context, "base");
+  authorize(f, "base");
+  await f.run();
+  delete process.env.DEPLOY_ACTIVE_TAG;
+  delete process.env[f.lane.LIVE_FLAGS.base];
+  const dir = mkdtempSync(resolve(tmpdir(), "upv5-dppv3-"));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(resolve(dir, "base"));
+  f.hre.config = { paths: { deployments: dir } };
+  const upv5 = f.records.get("UnifiedPaymentVerifierV5").address;
+  const writers = f.writerSets[lower(f.records.get("NullifierRegistryV3").address)];
+  const setWriters = (list) => writers.splice(0, writers.length, ...list);
+  f.routes.verifier = upv5;
+  f.writerSets[lower(f.pins.nullifierRegistryV2)] = [];
+  const paymentVerifier = utils.getAddress(utils.hexZeroPad("0xd3", 20));
+  const accepts = async () => {
+    assert.equal(await wrapper.default.skip(f.hre), true);
+    assert.equal(await wrapper.upv5RoutesActive(f.hre), true);
+  };
+  const rejects = async () => {
+    await assert.rejects(wrapper.default.skip(f.hre), /NullifierRegistryV3 has a writer other than UPV5/);
+    await assert.rejects(wrapper.upv5RoutesActive(f.hre), /NullifierRegistryV3 writers must be exactly UPV5/);
+  };
+  setWriters([upv5]);
+  await accepts();
+  setWriters([upv5, paymentVerifier]);
+  await rejects();
+  DPPV3_NAMES.forEach((name, index) => writeFileSync(resolve(dir, "base", name + ".json"), JSON.stringify({
+    address: name === "PaymentVerifier" ? paymentVerifier : utils.getAddress(utils.hexZeroPad(utils.hexlify(0xe0 + index), 20)),
+    args: [], transactionHash: utils.id(name), receipt: { blockNumber: 1 },
+  })));
+  await accepts();
+  for (const list of [[upv5, ODD_WRITER], [paymentVerifier, upv5], [upv5, paymentVerifier, ODD_WRITER], [paymentVerifier]]) {
+    setWriters(list);
+    await rejects();
+  }
+  const accounts = f.state.accounts;
+  setWriters([upv5, paymentVerifier]);
+  await accepts();
+  assert.equal(f.state.accounts, accounts, "verification must not obtain an account");
+  process.env[f.lane.LIVE_FLAGS.base] = "true";
+  await assert.rejects(wrapper.default.skip(f.hre), /requires DEPLOY_ACTIVE_TAG/);
+});

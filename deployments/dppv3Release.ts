@@ -111,6 +111,23 @@ export function readDppv3Records(deploymentsDir: string, network: Dppv3Network):
   return records;
 }
 
+/** Lane 50's PaymentVerifier on a live network, or null until lane 50 records the stack there. */
+export function recordedDppv3PaymentVerifier(deploymentsDir: string, network: string): string | null {
+  const live = Object.values(Dppv3Network).find((candidate) => candidate === network);
+  return live ? readDppv3Records(deploymentsDir, live)?.PaymentVerifier.address ?? null : null;
+}
+
+/**
+ * NullifierRegistryV3's writers as the UPV5 cutover checks judge them. The DPPV3 authorise batch appends lane 50's
+ * PaymentVerifier after UPV5, so exactly `[UPV5, PaymentVerifier]` reads as `[UPV5]`; every other set, including the
+ * reverse order or a third writer, is returned unchanged for those checks to reject.
+ */
+export function upv5NullifierWriters(writers: readonly string[], upv5: string, paymentVerifier: string | null): string[] {
+  const authorised = paymentVerifier !== null && writers.length === 2 && sameAddress(writers[0], upv5) &&
+    sameAddress(writers[1], paymentVerifier);
+  return authorised ? [writers[0]] : [...writers];
+}
+
 export type Dppv3Addresses = Record<Dppv3DeploymentName, string>;
 
 export function dppv3Addresses(pins: Dppv3ReleasePins, records: Dppv3Records): Dppv3Addresses {

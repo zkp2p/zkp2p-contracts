@@ -215,7 +215,8 @@ function cliFixture(context) {
   symlinkSync(resolve(ROOT, "node_modules"), resolve(root, "node_modules"));
   symlinkSync(resolve(ROOT, "utils"), resolve(root, "utils"));
   for (const file of ["deployments/parameters.ts", "deployments/upv5Cutover.ts", "deployments/upv5SafeBatch.ts",
-    "deployments/upv5Postconditions.ts", "deployments/safeArtifacts.ts", "scripts/proposeSafeBatchChunks.ts"]) {
+    "deployments/upv5Postconditions.ts", "deployments/dppv3Release.ts", "deployments/safeArtifacts.ts",
+    "scripts/proposeSafeBatchChunks.ts"]) {
     symlinkSync(resolve(ROOT, file), resolve(root, file));
   }
   const script = resolve(root, "scripts/upv5SafeBatches.ts");

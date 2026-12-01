@@ -3,6 +3,7 @@ import { providers, utils } from "ethers";
 import {
   Upv5Network, parseUpv5Network, readUpv5Addresses, readUpv5Bindings, upv5CatalogFor, upv5ReleasePins,
 } from "../deployments/upv5Cutover";
+import { recordedDppv3PaymentVerifier } from "../deployments/dppv3Release";
 import {
   Upv5CheckMode, evaluateUpv5Postconditions, formatUpv5Checks, readUpv5Snapshot,
 } from "../deployments/upv5Postconditions";
@@ -42,6 +43,7 @@ async function main(args: string[]): Promise<void> {
   const snapshot = await readUpv5Snapshot(provider, addresses, block === undefined ? undefined : Number(block));
   const checks = evaluateUpv5Postconditions(snapshot, addresses, {
     governance, bindings: readUpv5Bindings(ROOT, network, addresses), catalog: upv5CatalogFor(ROOT, network),
+    dppv3PaymentVerifier: recordedDppv3PaymentVerifier(resolve(ROOT, "deployments"), network),
   });
   process.stdout.write(`UPV5 ${mode}-check on ${network} at block ${snapshot.blockNumber} (governance ${governance})\n`);
   process.stdout.write(formatUpv5Checks(checks, mode));

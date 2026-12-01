@@ -10,7 +10,7 @@ import {
 } from "../../deploy/31_deploy_v3_payment_binding_stack";
 import { getActivePaymentMethods } from "../parameters";
 import { upv4RoutesActive } from "../../deploy/47_deploy_unified_payment_verifier_v4";
-import { upv5RoutesActive } from "../../deploy/49_deploy_unified_payment_verifier_v5_stack";
+import { upv5RoutesActive } from "./49_deploy_unified_payment_verifier_v5_stack";
 
 const historicalLane = require("../../deploy/31_deploy_v3_payment_binding_stack").default as
   DeployFunction & { skip: (hre: HardhatRuntimeEnvironment) => Promise<boolean> };

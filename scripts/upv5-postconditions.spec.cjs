@@ -39,11 +39,12 @@ const PLAN = {
     .map(([method, currencies]) => ({ method: utils.id(method), currencies: currencies.map(utils.id) })),
 };
 const METHODS = PLAN.routes.map((route) => route.method);
-const EXPECTED = { governance: SAFE, bindings: BINDINGS, catalog: PLAN };
+const EXPECTED = { governance: SAFE, bindings: BINDINGS, catalog: PLAN, dppv3PaymentVerifier: null };
+const PAYMENT_VERIFIER = "0x7000000000000000000000000000000000000007";
 const NAMES = [
   "NullifierRegistryV2 has no writers",
   "Legacy NullifierRegistry has no writers",
-  "NullifierRegistryV3's only writer is UPV5",
+  "NullifierRegistryV3's writers are UPV5, then DPPV3's PaymentVerifier once authorised",
   "NullifierRegistryV3.predecessor() is NullifierRegistryV2",
   "UPV5.nullifierRegistry() is NullifierRegistryV3",
   "Cutover-time: UPV5 attestation verifier is the one recorded at deployment",
@@ -143,6 +144,22 @@ test("each drift fails exactly its own check", () => {
     mutate(snapshot);
     assert.deepEqual(failing(snapshot), names);
   }
+});
+
+test("V3's writers may add lane 50's PaymentVerifier after UPV5 and nothing else", () => {
+  const upv5 = ADDRESSES.unifiedPaymentVerifierV5, other = "0x00000000000000000000000000000000000000e1";
+  const recorded = { ...EXPECTED, dppv3PaymentVerifier: PAYMENT_VERIFIER };
+  const withWriters = (writers) => {
+    const snapshot = clone(cutOver());
+    snapshot.nullifierRegistryV3.writers = writers;
+    return snapshot;
+  };
+  assert.deepEqual(failing(withWriters([upv5]), recorded), []);
+  assert.deepEqual(failing(withWriters([upv5, PAYMENT_VERIFIER.toLowerCase()]), recorded), []);
+  for (const writers of [[upv5, other], [PAYMENT_VERIFIER, upv5], [PAYMENT_VERIFIER], [upv5, PAYMENT_VERIFIER, other], []]) {
+    assert.deepEqual(failing(withWriters(writers), recorded), [NAMES[2]], writers.join(", "));
+  }
+  assert.deepEqual(failing(withWriters([upv5, PAYMENT_VERIFIER])), [NAMES[2]], "no lane 50 record");
 });
 
 test("later changes to UPV4 do not affect the checks", () => {

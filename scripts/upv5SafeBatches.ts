@@ -8,6 +8,7 @@ import {
   Upv5Function, buildUpv5CutoverCalls, encodeUpv5Call, readUpv5Addresses, readUpv5Bindings, readUpv5Deployed,
   sameAddress, simulateUpv5Call, upv5CatalogFor,
 } from "../deployments/upv5Cutover";
+import { recordedDppv3PaymentVerifier } from "../deployments/dppv3Release";
 import { Upv5CheckPhase, evaluateUpv5Postconditions, readUpv5Snapshot } from "../deployments/upv5Postconditions";
 import {
   UPV5_BASE_SAFE_BATCH_FILE, Upv5SafeBatch, assertUpv5SafeBatch, baseUpv5CutoverInput, decodeUpv5SafeBatch,
@@ -116,6 +117,7 @@ async function preflight(args: string[]): Promise<void> {
   const expect = (ok: boolean, message: string) => { if (!ok) failures.push(message); };
   const checks = evaluateUpv5Postconditions(snapshot, addresses, {
     governance: SAFE, bindings: readUpv5Bindings(ROOT, "base", addresses), catalog: upv5CatalogFor(ROOT, "base"),
+    dppv3PaymentVerifier: recordedDppv3PaymentVerifier(resolve(ROOT, "deployments"), "base"),
   });
   for (const check of checks.filter((candidate) => candidate.phase === Upv5CheckPhase.Deployment ||
     candidate.name === "PaymentVerifierRegistry catalog equals the plan")) {

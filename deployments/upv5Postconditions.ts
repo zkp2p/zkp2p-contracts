@@ -2,6 +2,7 @@ import { Contract, constants, providers, utils } from "ethers";
 import {
   Upv5CatalogPlan, Upv5ContractAddresses, Upv5Deployed, Upv5RecordedBindings, Upv5RoutingState, lower, sameAddress,
 } from "./upv5Cutover";
+import { upv5NullifierWriters } from "./dppv3Release";
 
 const READ_ABI = {
   nullifierRegistry: [
@@ -58,6 +59,8 @@ export interface Upv5Expectations {
   bindings: Upv5RecordedBindings;
   /** The routes the cutover must leave in place; null while staging has no journal yet. */
   catalog: Upv5CatalogPlan | null;
+  /** Lane 50's PaymentVerifier, which the DPPV3 authorise batch adds as V3's writer after UPV5; null until recorded. */
+  dppv3PaymentVerifier: string | null;
 }
 
 /** Every read is pinned to one block so the checks describe a single consistent state. */
@@ -132,7 +135,7 @@ export function catalogDrift(routes: Upv5Snapshot["routes"], plan: Upv5CatalogPl
 export function evaluateUpv5Postconditions(
   snapshot: Upv5Snapshot, addresses: Upv5ContractAddresses, expected: Upv5Expectations,
 ): Upv5Check[] {
-  const { governance, bindings, catalog } = expected;
+  const { governance, bindings, catalog, dppv3PaymentVerifier } = expected;
   const { nullifierRegistryV3: v3, unifiedPaymentVerifierV5: upv5, disputeVerifierV2: dv2 } = snapshot;
   const check = (name: string, ok: boolean, detail: string): Upv5Check => ({ name, phase: Upv5CheckPhase.Deployment, ok, detail });
   const cutover = (name: string, ok: boolean, detail: string): Upv5Check => ({ name, phase: Upv5CheckPhase.Cutover, ok, detail });
@@ -140,14 +143,15 @@ export function evaluateUpv5Postconditions(
     ? `${label} ${utils.getAddress(actual)}` : `${label} is ${actual}, expected ${utils.getAddress(wanted)}`;
   const unsupported = snapshot.routes.filter((route) => !upv5.methods.some((method) => lower(method) === lower(route.method)));
   const unrouted = snapshot.routes.filter((route) => !sameAddress(route.verifier, addresses.unifiedPaymentVerifierV5));
+  const v3Writers = upv5NullifierWriters(v3.writers, addresses.unifiedPaymentVerifierV5, dppv3PaymentVerifier);
   const drift = catalog ? catalogDrift(snapshot.routes, catalog) : "no plan recorded yet (the staging journal is written by --execute)";
   return [
     cutover("NullifierRegistryV2 has no writers", snapshot.nullifierRegistryV2Writers.length === 0,
       `writers [${snapshot.nullifierRegistryV2Writers.join(", ")}]`),
     check("Legacy NullifierRegistry has no writers", snapshot.legacyNullifierRegistryWriters.length === 0,
       `writers [${snapshot.legacyNullifierRegistryWriters.join(", ")}]`),
-    cutover("NullifierRegistryV3's only writer is UPV5",
-      v3.writers.length === 1 && sameAddress(v3.writers[0], addresses.unifiedPaymentVerifierV5), `writers [${v3.writers.join(", ")}]`),
+    cutover("NullifierRegistryV3's writers are UPV5, then DPPV3's PaymentVerifier once authorised",
+      v3Writers.length === 1 && sameAddress(v3Writers[0], addresses.unifiedPaymentVerifierV5), `writers [${v3.writers.join(", ")}]`),
     check("NullifierRegistryV3.predecessor() is NullifierRegistryV2", sameAddress(v3.predecessor, addresses.nullifierRegistryV2),
       is(v3.predecessor, addresses.nullifierRegistryV2, "predecessor")),
     check("UPV5.nullifierRegistry() is NullifierRegistryV3", sameAddress(upv5.nullifierRegistry, addresses.nullifierRegistryV3),
