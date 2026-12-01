@@ -219,13 +219,24 @@
     one-way: once V3 takes a write, routing back to UPV4 reopens replay.
   - **Lane 31:** its wrapper checks `upv5RoutesActive` before `upv4RoutesActive`, so untagged runs keep working
     after the cutover.
+  - **Immutable:** executed on both networks on 2026-11-25 (staging from `db7ba23e`, Base from `55acc864a`) and pinned
+    in `deployments/immutableDeploymentLanes.ts`. The runner mounts
+    `deployments/activeDeploymentLanes/49_deploy_unified_payment_verifier_v5_stack.ts`, whose untagged re-verification
+    and `upv5RoutesActive` (used by lane 31) are lane 49's, except that NullifierRegistryV3's writers may also be
+    `[UPV5, lane 50's PaymentVerifier]`, the set the DPPV3 authorise batch leaves. `yarn upv5:postconditions` accepts
+    the same set. Tagged runs still delegate to the historical lane.
 - Lane `50` (`deploy/50_deploy_dispute_protection_policy_v3_stack.ts`) deploys `EnclaveAttestationVerifier`,
-  `DisputeVerifierV2ForDppV3`, `ReceiptVerifier` and `DisputeProtectionPolicyV3` (zkp2p-contracts#403) on Base staging
+  `DisputeVerifierV2ForDppV3`, `PaymentVerifier` and `DisputeProtectionPolicyV3` (zkp2p-contracts#403) on Base staging
   and Base. Runbook: `docs/releases/dppv3-cutover.md`.
   - **Inputs:** pinned in `DPPV3_BASE_RELEASE` / `DPPV3_BASE_STAGING_RELEASE` and checked on-chain before the first
     transaction. The enclave signer is configuration; re-confirm it against attestation-service before each deploy.
-  - **Effects:** passive. Base also transfers `EnclaveAttestationVerifier` to the Safe. No controller, dispute writer or
+  - **Effects:** adds exactly UPV5's payment methods to `PaymentVerifier`; Base then transfers
+    `EnclaveAttestationVerifier` and `PaymentVerifier` to the Safe (both single-step). No controller, writer, route or
     settlement policy changes. Local networks skip.
+  - **PaymentVerifier:** UPV5's successor on the same NullifierRegistryV3. Its fulfilment verifier is the live
+    `MultiAttestationVerifier`; its held-proof verifier is `EnclaveAttestationVerifier`. V3 launches with UPV5 still
+    fulfilling every order: the authorise batch makes PaymentVerifier a NullifierRegistryV3 writer only so held proofs
+    can tie a fresh payment to a fulfilled order. Routing methods to it and removing UPV5's writer is a later lane.
   - **Gating:** live runs need `DEPLOY_ACTIVE_TAG=50_deploy_dispute_protection_policy_v3_stack` and
     `ENABLE_{STAGING,BASE}_DPPV3_STACK_DEPLOYMENT=true` (`yarn deploy:dppv3:<network>`). Untagged live runs re-verify
     complete records read-only and throw on partial ones.
