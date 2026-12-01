@@ -2,6 +2,7 @@ import type { Contract } from "ethers";
 import type { HardhatRuntimeEnvironment } from "hardhat/types";
 import type { DeployFunction } from "hardhat-deploy/types";
 
+import { recordedDppv3PaymentVerifier } from "./dppv3Release";
 import {
   addPaymentMethodToRegistry,
   addPaymentMethodToUnifiedVerifier,
@@ -75,8 +76,24 @@ export async function resolveActivePaymentVerifier(hre: HardhatRuntimeEnvironmen
 }
 
 /**
- * Adds one payment method on Base staging to the active verifier, then routes it there in
- * PaymentVerifierRegistry. Prepare mode stops after simulating the missing writes. A resumed run skips writes
+ * Lane 50's PaymentVerifier once it is recorded, else null. It must hold every method UPV5 holds, or held proofs on
+ * the new rail revert, and it shares UPV5's NullifierRegistryV3, so it can only follow the active UPV5.
+ */
+async function recordedPaymentVerifier(
+  hre: HardhatRuntimeEnvironment, active: ActivePaymentVerifier, nullifierRegistry: string,
+): Promise<Contract | null> {
+  const address = recordedDppv3PaymentVerifier(hre.config.paths.deployments, hre.deployments.getNetworkName());
+  if (!address) return null;
+  const paymentVerifier = await hre.ethers.getContractAt("PaymentVerifier", address);
+  if (lower(await paymentVerifier.nullifierRegistry()) !== lower(nullifierRegistry)) {
+    throw new Error(`PaymentVerifier ${address} does not share ${active.name}'s nullifier registry`);
+  }
+  return paymentVerifier;
+}
+
+/**
+ * Adds one payment method on Base staging to the active verifier and, once lane 50 is recorded, to its
+ * PaymentVerifier, then routes it to the active verifier in PaymentVerifierRegistry. Prepare mode stops after simulating the missing writes. A resumed run skips writes
  * already made; a registry route anywhere but the active verifier, or with other currencies, stops it.
  */
 export async function activateStagingPaymentMethod(
@@ -98,11 +115,11 @@ export async function activateStagingPaymentMethod(
   );
   const nullifierRegistryAddress: string = await verifier.nullifierRegistry();
   const nullifierRegistry = await hre.ethers.getContractAt(active.nullifierRegistryName, nullifierRegistryAddress);
+  const paymentVerifier = await recordedPaymentVerifier(hre, active, nullifierRegistryAddress);
   const [deployer] = await hre.getUnnamedAccounts();
-  const registryOwner: string = await registry.owner();
-  const verifierOwner: string = await verifier.owner();
+  const owners: string[] = [await registry.owner(), await verifier.owner(), ...(paymentVerifier ? [await paymentVerifier.owner()] : [])];
   const writers: string[] = await nullifierRegistry.getWriters();
-  if (!deployer || lower(registryOwner) !== lower(deployer) || lower(verifierOwner) !== lower(deployer)) {
+  if (!deployer || owners.some((owner) => lower(owner) !== lower(deployer))) {
     throw new Error(`${label} activation signer or contract owner mismatch`);
   }
   if (!writers.some((writer) => lower(writer) === lower(active.address))) {
@@ -111,19 +128,26 @@ export async function activateStagingPaymentMethod(
 
   const verifierHas: boolean = await verifier.isPaymentMethod(paymentMethodHash);
   const registryHas: boolean = await registry.isPaymentMethod(paymentMethodHash);
+  const paymentVerifierHas: boolean = paymentVerifier ? await paymentVerifier.isPaymentMethod(paymentMethodHash) : false;
   if (registryHas && !verifierHas) throw new Error(`PaymentVerifierRegistry contains ${label} before ${active.name}`);
+  if (paymentVerifierHas && !verifierHas) throw new Error(`PaymentVerifier contains ${label} before ${active.name}`);
   if (registryHas) await assertRoute(registry, method, active.address);
 
   if (!verifierHas) await verifier.callStatic.addPaymentMethod(paymentMethodHash);
+  if (paymentVerifier && !paymentVerifierHas) await paymentVerifier.callStatic.addPaymentMethod(paymentMethodHash);
   if (!registryHas) await registry.callStatic.addPaymentMethod(paymentMethodHash, active.address, currencies);
   console.log(`${label} Base-staging plan verified on ${active.name} ${active.address}:`, paymentMethodHash, currencies);
   if (mode === PaymentMethodActivationMode.Prepare) return;
 
   await addPaymentMethodToUnifiedVerifier(hre, verifier, paymentMethodHash);
+  if (paymentVerifier) await addPaymentMethodToUnifiedVerifier(hre, paymentVerifier, paymentMethodHash);
   await addPaymentMethodToRegistry(hre, registry, paymentMethodHash, active.address, currencies);
 
   if (!(await verifier.isPaymentMethod(paymentMethodHash))) {
     throw new Error(`${label} Base-staging activation verification failed: ${active.name} lacks the method`);
+  }
+  if (paymentVerifier && !(await paymentVerifier.isPaymentMethod(paymentMethodHash))) {
+    throw new Error(`${label} Base-staging activation verification failed: PaymentVerifier lacks the method`);
   }
   await assertRoute(registry, method, active.address);
   savePaymentMethodSnapshot("base_staging", method.key, { paymentMethodHash, currencies });

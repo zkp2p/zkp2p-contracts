@@ -392,9 +392,10 @@ const STAGING_NRV2 = "0x2eb43d6C7c7Ec4220Aa6B8735BC053824a71778C";
 const STAGING_SIGNER = "0x41123d6419C7b8e44157f6F3b0088442116641eC";
 const STAGING_UPV5 = "0x5000000000000000000000000000000000000005";
 const STAGING_NRV3 = "0x3000000000000000000000000000000000000003";
+const STAGING_PAYMENT_VERIFIER = "0x7000000000000000000000000000000000000007";
 
 function activationHarness({ active = "v5", mode = "execute", selectedTag = tag, network = "base_staging",
-  registryHas = false, verifierHas = false, failRegistry = false } = {}) {
+  registryHas = false, verifierHas = false, failRegistry = false, lane50 = false, paymentVerifierHas = false } = {}) {
   const calls = [];
   const env = { DEPLOY_ACTIVE_TAG: selectedTag };
   if (mode === "prepare" || mode === "both") env.PREPARE_STAGING_XMONEY_PAYMENT_METHOD = "true";
@@ -403,6 +404,7 @@ function activationHarness({ active = "v5", mode = "execute", selectedTag = tag,
   const existing = ["venmo", "paypal"].map(hash);
   const registryMethods = [...existing, ...(registryHas ? [method] : [])];
   const verifierMethods = [...existing, ...(verifierHas ? [method] : [])];
+  const paymentVerifierMethods = [...existing, ...(paymentVerifierHas ? [method] : [])];
   const routes = new Map(registryMethods.map((value) => [value, { verifier: routed, currencies: [hash("USD")] }]));
   const records = {
     PaymentVerifierRegistry: { address: STAGING_PVR },
@@ -428,9 +430,21 @@ function activationHarness({ active = "v5", mode = "execute", selectedTag = tag,
     [active === "v5" ? "UnifiedPaymentVerifierV5" : "UnifiedPaymentVerifierV4"]: verifier,
     NullifierRegistryV2: { address: STAGING_NRV2, getWriters: async () => active === "v5" ? [] : [STAGING_UPV4] },
     NullifierRegistryV3: { address: STAGING_NRV3, getWriters: async () => [STAGING_UPV5] },
+    PaymentVerifier: {
+      address: STAGING_PAYMENT_VERIFIER, owner, nullifierRegistry: async () => STAGING_NRV3,
+      isPaymentMethod: async (value) => paymentVerifierMethods.includes(value),
+      callStatic: { addPaymentMethod: async (...args) => calls.push(["simulate-payment-verifier", ...args]) },
+    },
+  };
+  const dppv3Release = {
+    recordedDppv3PaymentVerifier: (deploymentsDir, networkName) => {
+      assert.deepEqual([deploymentsDir, networkName], ["recorded-deployments", network]);
+      return lane50 ? STAGING_PAYMENT_VERIFIER : null;
+    },
   };
   const provider = { getNetwork: async () => { calls.push("read"); return { chainId: 8453 }; } };
   const hre = {
+    config: { paths: { deployments: "recorded-deployments" } },
     deployments: {
       getNetworkName: () => network,
       get: async (name) => { assert.ok(records[name], `missing ${name}`); return records[name]; },
@@ -448,6 +462,13 @@ function activationHarness({ active = "v5", mode = "execute", selectedTag = tag,
   };
   const helpers = {
     addPaymentMethodToUnifiedVerifier: async (_hre, contract, value) => {
+      if (contract === contracts.PaymentVerifier) {
+        if (!paymentVerifierMethods.includes(value)) {
+          calls.push("payment-verifier-write");
+          paymentVerifierMethods.push(value);
+        }
+        return;
+      }
       assert.equal(contract, verifier);
       if (!verifierMethods.includes(value)) {
         calls.push("verifier-write");
@@ -466,7 +487,7 @@ function activationHarness({ active = "v5", mode = "execute", selectedTag = tag,
     },
     savePaymentMethodSnapshot: (...args) => calls.push(["snapshot", ...args]),
   };
-  const activation = loadLane("../deployments/paymentMethodActivation.ts", { "./helpers": helpers }, env);
+  const activation = loadLane("../deployments/paymentMethodActivation.ts", { "./helpers": helpers, "./dppv3Release": dppv3Release }, env);
   const lane = loadLane("43_add_xmoney_payment_method.ts", {
     "module-alias/register": {},
     "../deployments/paymentMethodActivation": activation,
@@ -474,7 +495,7 @@ function activationHarness({ active = "v5", mode = "execute", selectedTag = tag,
   }, env).default;
   return {
     run: () => lane(hre), skip: () => lane.skip(hre), activation, calls, contracts, verifier, records, routes,
-    provider, hre, registryMethods, verifierMethods, actions: () => calls.filter((call) => call !== "read"),
+    provider, hre, registryMethods, verifierMethods, paymentVerifierMethods, actions: () => calls.filter((call) => call !== "read"),
   };
 }
 
@@ -599,4 +620,46 @@ test("post-write drift cannot record an active snapshot", async () => {
   };
   await assert.rejects(h.run(), /activation verification failed/);
   assert.equal(h.actions().some((call) => Array.isArray(call) && call[0] === "snapshot"), false);
+});
+
+test("once lane 50 is recorded, PaymentVerifier gets every new method right after UPV5, before the route", async () => {
+  const prepare = activationHarness({ lane50: true, mode: "prepare" });
+  await prepare.run();
+  assert.deepEqual(prepare.actions(), [["simulate-verifier", method], ["simulate-payment-verifier", method],
+    ["simulate-registry", method, STAGING_UPV5, [hash("USD")]]]);
+  const execute = activationHarness({ lane50: true });
+  await execute.run();
+  assert.deepEqual(execute.actions().slice(3), ["verifier-write", "payment-verifier-write", "registry-write",
+    ["snapshot", "base_staging", "xmoney", XMONEY_PROVIDER_CONFIG]]);
+  assert.ok(execute.paymentVerifierMethods.includes(method));
+  const catchUp = activationHarness({ lane50: true, verifierHas: true, registryHas: true });
+  await catchUp.run();
+  assert.deepEqual(catchUp.actions(), [["simulate-payment-verifier", method], "payment-verifier-write",
+    ["snapshot", "base_staging", "xmoney", XMONEY_PROVIDER_CONFIG]]);
+  const done = activationHarness({ lane50: true, verifierHas: true, registryHas: true, paymentVerifierHas: true });
+  await done.run();
+  assert.deepEqual(done.actions(), [["snapshot", "base_staging", "xmoney", XMONEY_PROVIDER_CONFIG]]);
+  const unrecorded = activationHarness();
+  await unrecorded.run();
+  assert.equal(unrecorded.actions().some((call) => String(call).includes("payment-verifier")), false);
+});
+
+test("PaymentVerifier owner, registry and ordering drift reject before work", async () => {
+  for (const [mutate, expected, options] of [
+    [(h) => { h.contracts.PaymentVerifier.owner = async () => ethers.constants.AddressZero; }, /signer or contract owner mismatch/],
+    [(h) => { h.contracts.PaymentVerifier.nullifierRegistry = async () => STAGING_NRV2; }, /does not share UnifiedPaymentVerifierV5's nullifier registry/],
+    [() => {}, /PaymentVerifier contains X Money before UnifiedPaymentVerifierV5/, { paymentVerifierHas: true }],
+    [() => {}, /does not share UnifiedPaymentVerifierV4's nullifier registry/, { active: "v4" }],
+  ]) {
+    const h = activationHarness({ lane50: true, ...options });
+    mutate(h);
+    await assert.rejects(h.run(), expected);
+    assert.deepEqual(h.actions(), []);
+  }
+  const lost = activationHarness({ lane50: true });
+  const add = lost.contracts.PaymentVerifier.isPaymentMethod;
+  let checks = 0;
+  lost.contracts.PaymentVerifier.isPaymentMethod = async (value) => ++checks > 1 ? false : add(value);
+  await assert.rejects(lost.run(), /activation verification failed: PaymentVerifier lacks the method/);
+  assert.equal(lost.actions().some((call) => Array.isArray(call) && call[0] === "snapshot"), false);
 });
