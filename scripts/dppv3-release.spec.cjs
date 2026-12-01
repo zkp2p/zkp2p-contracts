@@ -354,7 +354,7 @@ test("record sets are complete, distinct, and carry creation evidence", (t) => {
   assert.throws(() => loadDppv3Artifact(dir, name), /run yarn compile/);
 });
 
-test("warnings print as WARN and never block; rollbacks relax only PaymentVerifier's method checks", () => {
+test("warnings print as WARN and never block; rollbacks relax only method and attestation-pin drift", () => {
   const { Dppv3MethodCheck, Dppv3Severity, dppv3Warnings, formatDppv3Checks, relaxForRollback, requireDppv3Checks } =
     require("../deployments/dppv3Verification.ts");
   const s = stack();
@@ -371,6 +371,24 @@ test("warnings print as WARN and never block; rollbacks relax only PaymentVerifi
   const relaxed = relaxForRollback(checks);
   assert.doesNotThrow(() => requireDppv3Checks(relaxed));
   assert.deepEqual(dppv3Warnings(relaxed).map((c) => c.name), [Dppv3MethodCheck.Recorded, Dppv3MethodCheck.Upv5]);
+  const pinDrift = structuredClone(stack());
+  pinDrift.upv5AttestationVerifier = addr(98);
+  pinDrift.bindings.payment.attestationVerifier = addr(98);
+  const drifted = [...evaluateDppv3Predecessors(pinDrift, pins, "mounted", addresses),
+    ...evaluateDppv3Stack(pinDrift, pins, records, artifacts)];
+  assert.deepEqual(drifted.filter((c) => !c.ok).map((c) => c.name),
+    ["UnifiedPaymentVerifierV5 attestationVerifier", "OrchestratorV4 settlementPolicy", "PaymentVerifier attestationVerifier"]);
+  assert.throws(() => requireDppv3Checks(drifted), /FAIL UnifiedPaymentVerifierV5 attestationVerifier/);
+  const relaxedPins = relaxForRollback(drifted.filter((c) => c.name !== "OrchestratorV4 settlementPolicy"));
+  assert.doesNotThrow(() => requireDppv3Checks(relaxedPins));
+  assert.deepEqual(dppv3Warnings(relaxedPins).map((c) => c.name),
+    ["UnifiedPaymentVerifierV5 attestationVerifier", "PaymentVerifier attestationVerifier"]);
+  for (const field of ["heldAttestationVerifier", "nullifierRegistry"]) {
+    const held = structuredClone(stack());
+    held.bindings.payment[field] = addr(98);
+    assert.throws(() => requireDppv3Checks(relaxForRollback(evaluateDppv3Stack(held, pins, records, artifacts))),
+      new RegExp("FAIL PaymentVerifier " + field));
+  }
   const other = structuredClone(s);
   other.bindings.threshold = 2;
   assert.throws(() => requireDppv3Checks(relaxForRollback(evaluateDppv3Stack(other, pins, records, artifacts))),

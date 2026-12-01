@@ -163,14 +163,19 @@ export enum Dppv3MethodCheck {
   Recorded = "PaymentVerifier recorded payment methods", Upv5 = "PaymentVerifier has UPV5's payment methods",
 }
 
+export enum Dppv3AttestationPinCheck {
+  Upv5 = "UnifiedPaymentVerifierV5 attestationVerifier", PaymentVerifier = "PaymentVerifier attestationVerifier",
+}
+
 /**
- * A payment method PaymentVerifier lacks only makes held proofs on that rail revert ("UPV: Invalid payment method"):
- * early release degrades, nothing becomes unsafe. So a rollback batch (unmount, deauthorise) treats both method checks
- * as warnings; every other command still requires the methods lane 50 recorded.
+ * A rollback batch (unmount, deauthorise) never waits on drift that only degrades early release or leaves a pin stale.
+ * A payment method PaymentVerifier lacks only makes held proofs on that rail revert ("UPV: Invalid payment method"),
+ * and a rotated fulfilment attestation verifier (UPV5's or PaymentVerifier's) only outdates the
+ * `multiAttestationVerifier` pin. Rollbacks report both kinds as warnings; every other command still fails on them.
  */
 export function relaxForRollback(checks: Dppv3Check[]): Dppv3Check[] {
-  const methodChecks: string[] = Object.values(Dppv3MethodCheck);
-  return checks.map((result) => methodChecks.includes(result.name) ? { ...result, severity: Dppv3Severity.Warning } : result);
+  const relaxed: string[] = [...Object.values(Dppv3MethodCheck), ...Object.values(Dppv3AttestationPinCheck)];
+  return checks.map((result) => relaxed.includes(result.name) ? { ...result, severity: Dppv3Severity.Warning } : result);
 }
 function addressCheck(name: string, actual: string, expected: string) {
   return check(name, sameAddress(actual, expected), `${actual} (expected ${expected})`);
@@ -215,7 +220,7 @@ export function evaluateDppv3Predecessors(s: Dppv3Predecessors, pins: Dppv3Relea
     addressCheck("DisputeProtectionPolicyV2 disputeVerifier", s.v2DisputeVerifier, pins.disputeVerifierV2),
     addressCheck("StakeVaultV2 stakeToken", s.stakeToken, pins.stakeToken),
     addressCheck("UnifiedPaymentVerifierV5 nullifierRegistry", s.upv5NullifierRegistry, pins.nullifierRegistryV3),
-    addressCheck("UnifiedPaymentVerifierV5 attestationVerifier", s.upv5AttestationVerifier, pins.multiAttestationVerifier),
+    addressCheck(Dppv3AttestationPinCheck.Upv5, s.upv5AttestationVerifier, pins.multiAttestationVerifier),
     check("UnifiedPaymentVerifierV5 payment methods", s.upv5Methods.length > 0, `${s.upv5Methods.length} methods`),
     check("Live enclave witness", s.liveWitnesses.some((w) => sameAddress(w, pins.enclaveSigner)), s.liveWitnesses.join(", ")),
     ...authorityChecks(s, pins, phase, grantees),
@@ -337,7 +342,7 @@ export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePi
     JSON.stringify(dispute.domain)),
     addressCheck("PaymentVerifier nullifierRegistry", payment.nullifierRegistry, pins.nullifierRegistryV3),
     addressCheck("PaymentVerifier orchestratorRegistry", payment.orchestratorRegistry, pins.orchestratorRegistry),
-    addressCheck("PaymentVerifier attestationVerifier", payment.attestationVerifier, pins.multiAttestationVerifier),
+    addressCheck(Dppv3AttestationPinCheck.PaymentVerifier, payment.attestationVerifier, pins.multiAttestationVerifier),
     addressCheck("PaymentVerifier heldAttestationVerifier", payment.heldAttestationVerifier, addresses.EnclaveAttestationVerifier),
     check("PaymentVerifier distinct attestation verifiers", !sameAddress(payment.attestationVerifier, payment.heldAttestationVerifier),
       `${payment.attestationVerifier}, ${payment.heldAttestationVerifier}`),

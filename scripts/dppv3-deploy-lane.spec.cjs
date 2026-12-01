@@ -425,7 +425,7 @@ for (const safe of [false, true]) {
   });
 }
 
-test("rollback batches build despite PaymentVerifier method drift; forward batches and verify need the recorded methods", async (t) => {
+test("rollback batches build despite method and attestation-pin drift; forward batches and verify still fail on it", async (t) => {
   const f = fixture(t);
   const lines = [];
   t.mock.method(console, "log", (line) => lines.push(String(line)));
@@ -450,9 +450,22 @@ test("rollback batches build despite PaymentVerifier method drift; forward batch
     assert.match(lines.join("\n"), /^WARN PaymentVerifier recorded payment methods: lacks recorded/m, batch);
     assert.doesNotMatch(lines.join("\n"), /^FAIL /m, batch);
   }
-  f.at(f.pins.orchestratorV4).settlementPolicy = f.pins.disputeProtectionPolicyV2;
   verifier.getPaymentMethods = held;
-  f.at(f.pins.unifiedPaymentVerifierV5).getPaymentMethods.push(utils.id("cashapp"));
+  const upv5 = f.at(f.pins.unifiedPaymentVerifierV5);
+  upv5.attestationVerifier = addr(97);
+  verifier.attestationVerifier = addr(97);
+  for (const [batch, policy] of [["deauthorise", f.pins.disputeProtectionPolicyV2], ["unmount", addr(4)]]) {
+    f.at(f.pins.orchestratorV4).settlementPolicy = policy;
+    lines.length = 0;
+    await f.cli("build", batch, "--out", out);
+    assert.match(lines.join("\n"), /^WARN UnifiedPaymentVerifierV5 attestationVerifier:[\s\S]*^WARN PaymentVerifier attestationVerifier:/m, batch);
+  }
+  f.at(f.pins.orchestratorV4).settlementPolicy = f.pins.disputeProtectionPolicyV2;
+  await assert.rejects(f.cli("build", "mount", "--out", out), /FAIL UnifiedPaymentVerifierV5 attestationVerifier[\s\S]*FAIL PaymentVerifier attestationVerifier/);
+  await assert.rejects(f.cli("verify", "--phase", "authorised"), /FAIL UnifiedPaymentVerifierV5 attestationVerifier/);
+  upv5.attestationVerifier = f.pins.multiAttestationVerifier;
+  verifier.attestationVerifier = f.pins.multiAttestationVerifier;
+  upv5.getPaymentMethods.push(utils.id("cashapp"));
   lines.length = 0;
   await f.cli("verify", "--phase", "authorised");
   await f.cli("build", "mount", "--out", out);
