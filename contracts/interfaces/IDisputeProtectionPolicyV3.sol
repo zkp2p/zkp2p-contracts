@@ -22,11 +22,13 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         bytes32 holdReason;       // opaque second settlement word; zero disables receipt confirmation
     }
 
-    /// @notice Why `confirmReceipts` skipped an entry instead of confirming it. Skipped entries are not verified.
+    /// @notice Why `confirmReceipts` or `submitDisputes` skipped an entry. Skipped entries are not verified.
     enum SkipReason {
         STALE,                    // no open protection: never opened, already released or disputed in full
         ALREADY_CONFIRMED,        // the protection already holds a confirmed releaseAt
-        PARTIALLY_DISPUTED        // a share dispute relocked the remainder until maturity; no receipt releases it
+        PARTIALLY_DISPUTED,       // a share dispute relocked the remainder until maturity; no receipt releases it and no
+                                  // second share dispute takes from it
+        MATURED                   // a share dispute that leaves a remainder, at or after the lock's maturity
     }
 
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
@@ -35,6 +37,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     event WaiveSkipped(bytes32 indexed intentHash);
     event DisputeResolved(bytes32 indexed intentHash, address indexed stakeOwner, address indexed depositor, uint256 compensatedAmount, bytes32 disputeId);
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
+    event DisputeSkipped(bytes32 indexed intentHash, SkipReason reason);
     event DisputeVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
     event ReceiptConfirmed(bytes32 indexed intentHash, uint64 releaseAt);
     event ReceiptSkipped(bytes32 indexed intentHash, SkipReason reason);
@@ -111,4 +114,17 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * @param _attestation Signed dispute evidence for a settled intent.
      */
     function submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) external;
+
+    /**
+     * @notice Resolves each listed dispute as `submitDispute` does, in order.
+     * @dev Per entry: no open protection emits `DisputeSkipped(STALE)`; a share dispute on a protection that already
+     * took one emits `DisputeSkipped(PARTIALLY_DISPUTED)`; a share dispute that leaves a remainder at or after maturity
+     * emits `DisputeSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of anything, and
+     * success does not mean every entry resolved: callers read `DisputeResolved` per intent. Any other entry
+     * `submitDispute` would refuse reverts the whole call. Awards are credited, not transferred, so no
+     * depositor can make another's entry fail. Callers size batches for the block gas limit and any per-transaction
+     * gas cap.
+     * @param _attestations Signed dispute evidence, one per settled intent.
+     */
+    function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external;
 }

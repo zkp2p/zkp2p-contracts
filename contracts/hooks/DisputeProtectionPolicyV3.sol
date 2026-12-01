@@ -181,47 +181,23 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /// @inheritdoc IDisputeProtectionPolicyV3
-    /// @dev Reads the claim from the `DisputeDetails` head of the evidence data. The verifier has already checked
-    /// that data against the signed hash, and `DisputeDetails` is static, so it is the head of every layout a
-    /// DisputeVerifier accepts. Right after `resolveLock` the remainder is the lock owner's free stake (the taker's
-    /// stake owner, or the payout recipient that `fundLock` credited), so relocking it cannot fail for lack of stake.
     function submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) external override nonReentrant {
-        bytes32 intentHash = _attestation.intentHash;
-        ProtectionRecord memory protection = protections[intentHash];
-        if (protection.depositor == address(0)) revert ProtectionNotFound(intentHash);
-
-        (bytes32 disputeId, bytes32 disputeNullifier) =
-            disputeVerifier.verifyDispute(_attestation, protection.paymentMethod);
-        IDisputeVerifier.DisputeDetails memory details =
-            abi.decode(_attestation.data, (IDisputeVerifier.DisputeDetails));
-
-        (address lockOwner, uint256 lockAmount, uint64 maturesAt) = stakeVault.locks(intentHash);
-        uint256 compensatedAmount = lockAmount;
-        if (details.paymentCurrency == RELEASE_SHARE_CURRENCY) {
-            if (protection.partiallyDisputed) revert AlreadyPartiallyDisputed(intentHash);
-            compensatedAmount = _shareOf(lockAmount, protection.releaseAmount, details.paymentAmount);
-            if (compensatedAmount == 0) revert ZeroClaim();
+        if (protections[_attestation.intentHash].depositor == address(0)) {
+            revert ProtectionNotFound(_attestation.intentHash);
         }
-        uint256 remainder = lockAmount - compensatedAmount;
-        if (remainder != 0 && block.timestamp >= maturesAt) revert ProtectionMatured(intentHash, maturesAt);
+        _submitDispute(_attestation);
+    }
 
-        if (remainder == 0) {
-            delete protections[intentHash];
-        } else {
-            ProtectionRecord storage record = protections[intentHash];
-            record.partiallyDisputed = true;
-            record.releaseAt = 0;
-            disputeNullifier = keccak256(abi.encode(RELEASE_SHARE_CURRENCY, disputeNullifier));
+    /// @inheritdoc IDisputeProtectionPolicyV3
+    function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external override nonReentrant {
+        for (uint256 i = 0; i < _attestations.length; i++) {
+            (bool skipped, SkipReason reason) = _disputeSkip(_attestations[i]);
+            if (skipped) {
+                emit DisputeSkipped(_attestations[i].intentHash, reason);
+            } else {
+                _submitDispute(_attestations[i]);
+            }
         }
-
-        disputeNullifierRegistry.addNullifier(disputeNullifier);
-        IStakeVaultV2.Claim[] memory claims = new IStakeVaultV2.Claim[](1);
-        claims[0] = IStakeVaultV2.Claim({beneficiary: protection.depositor, amount: compensatedAmount});
-        stakeVault.resolveLock(intentHash, claims);
-        if (remainder != 0) stakeVault.lockStake(lockOwner, intentHash, remainder, maturesAt);
-
-        emit DisputeResolved(intentHash, lockOwner, protection.depositor, compensatedAmount, disputeId);
-        if (remainder != 0) emit RemainderRelocked(intentHash, lockOwner, remainder, maturesAt);
     }
 
     /* ============ Governance Functions ============ */
@@ -274,6 +250,65 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /* ============ Internal Functions ============ */
+
+    /// @dev Reads the claim from the `DisputeDetails` head of the evidence data. The verifier has already checked
+    /// that data against the signed hash, and `DisputeDetails` is static, so it is the head of every layout a
+    /// DisputeVerifier accepts. Right after `resolveLock` the remainder is the lock owner's free stake (the taker's
+    /// stake owner, or the payout recipient that `fundLock` credited), so relocking it cannot fail for lack of stake.
+    function _submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) internal {
+        bytes32 intentHash = _attestation.intentHash;
+        ProtectionRecord memory protection = protections[intentHash];
+        (bytes32 disputeId, bytes32 disputeNullifier) =
+            disputeVerifier.verifyDispute(_attestation, protection.paymentMethod);
+        IDisputeVerifier.DisputeDetails memory details =
+            abi.decode(_attestation.data, (IDisputeVerifier.DisputeDetails));
+
+        (address lockOwner, uint256 lockAmount, uint64 maturesAt) = stakeVault.locks(intentHash);
+        uint256 compensatedAmount = lockAmount;
+        if (details.paymentCurrency == RELEASE_SHARE_CURRENCY) {
+            if (protection.partiallyDisputed) revert AlreadyPartiallyDisputed(intentHash);
+            compensatedAmount = _shareOf(lockAmount, protection.releaseAmount, details.paymentAmount);
+            if (compensatedAmount == 0) revert ZeroClaim();
+        }
+        uint256 remainder = lockAmount - compensatedAmount;
+        if (remainder != 0 && block.timestamp >= maturesAt) revert ProtectionMatured(intentHash, maturesAt);
+
+        if (remainder == 0) {
+            delete protections[intentHash];
+        } else {
+            ProtectionRecord storage record = protections[intentHash];
+            record.partiallyDisputed = true;
+            record.releaseAt = 0;
+            disputeNullifier = keccak256(abi.encode(RELEASE_SHARE_CURRENCY, disputeNullifier));
+        }
+
+        disputeNullifierRegistry.addNullifier(disputeNullifier);
+        IStakeVaultV2.Claim[] memory claims = new IStakeVaultV2.Claim[](1);
+        claims[0] = IStakeVaultV2.Claim({beneficiary: protection.depositor, amount: compensatedAmount});
+        stakeVault.resolveLock(intentHash, claims);
+        if (remainder != 0) stakeVault.lockStake(lockOwner, intentHash, remainder, maturesAt);
+
+        emit DisputeResolved(intentHash, lockOwner, protection.depositor, compensatedAmount, disputeId);
+        if (remainder != 0) emit RemainderRelocked(intentHash, lockOwner, remainder, maturesAt);
+    }
+
+    /// @dev Whether a batch entry describes a hold that can no longer take it, as another transaction may have left it.
+    /// The entry is not verified yet, and a skip changes nothing.
+    function _disputeSkip(IDisputeVerifier.DisputeAttestation calldata _attestation)
+        internal view returns (bool skipped, SkipReason reason)
+    {
+        ProtectionRecord storage protection = protections[_attestation.intentHash];
+        if (protection.depositor == address(0)) return (true, SkipReason.STALE);
+
+        IDisputeVerifier.DisputeDetails memory details =
+            abi.decode(_attestation.data, (IDisputeVerifier.DisputeDetails));
+        if (details.paymentCurrency != RELEASE_SHARE_CURRENCY) return (false, reason);
+        if (protection.partiallyDisputed) return (true, SkipReason.PARTIALLY_DISPUTED);
+
+        (, uint256 lockAmount, uint64 maturesAt) = stakeVault.locks(_attestation.intentHash);
+        bool leavesRemainder = _shareOf(lockAmount, protection.releaseAmount, details.paymentAmount) != lockAmount;
+        if (leavesRemainder && block.timestamp >= maturesAt) return (true, SkipReason.MATURED);
+    }
 
     function _release(bytes32 _intentHash) internal {
         ProtectionRecord storage protection = protections[_intentHash];

@@ -40,6 +40,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         bytes32 disputeId
     );
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
+    event DisputeSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event DisputeVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
 
     uint64 internal constant START = 1000;
@@ -654,6 +655,251 @@ contract DisputeProtectionPolicyV3Test is Test {
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
         vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
         policy.submitDispute(attestation);
+    }
+
+    /* ============ Dispute batches ============ */
+
+    function _batch(IDisputeVerifier.DisputeAttestation memory first, IDisputeVerifier.DisputeAttestation memory second)
+        internal
+        pure
+        returns (IDisputeVerifier.DisputeAttestation[] memory batch)
+    {
+        batch = new IDisputeVerifier.DisputeAttestation[](2);
+        batch[0] = first;
+        batch[1] = second;
+    }
+
+    function _only(IDisputeVerifier.DisputeAttestation memory attestation)
+        internal
+        pure
+        returns (IDisputeVerifier.DisputeAttestation[] memory batch)
+    {
+        batch = new IDisputeVerifier.DisputeAttestation[](1);
+        batch[0] = attestation;
+    }
+
+    function _expectSkip(bytes32 id, P.SkipReason reason) internal {
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit DisputeSkipped(id, reason);
+    }
+
+    function test_BatchResolvesFullAndShareDisputesAcrossDepositors() public {
+        _settleDeferred(ID, RECIPIENT);
+        _stake(TAKER, GROSS);
+        S.SettlementContext memory second = _context(ID2, RECIPIENT);
+        second.depositor = STRANGER;
+        policy.settleIntent(second);
+
+        IDisputeVerifier.DisputeAttestation[] memory batch =
+            _batch(_dispute(ID, 24e6, SHARE), _dispute(ID2, 1, USD));
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit DisputeResolved(ID, RECIPIENT, DEPOSITOR, DEFERRED_SHARE, _disputeId(ID));
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit RemainderRelocked(ID, RECIPIENT, NET - DEFERRED_SHARE, MATURES_AT);
+        vm.expectEmit(true, true, true, true, address(policy));
+        emit DisputeResolved(ID2, TAKER, STRANGER, GROSS, _disputeId(ID2));
+        vm.prank(address(0xBEEF));
+        policy.submitDisputes(batch);
+
+        assertEq(vault.claimable(DEPOSITOR), DEFERRED_SHARE);
+        assertEq(vault.claimable(STRANGER), GROSS);
+        _assertPartiallyDisputed(ID, true);
+        _assertOpen(ID2, false);
+        _assertNothingStranded();
+    }
+
+    function test_BatchOfOneMatchesASingleDispute() public {
+        _settleDeferred(ID, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
+        uint256 snapshot = vm.snapshotState();
+        policy.submitDispute(attestation);
+        uint256 single = vault.claimable(DEPOSITOR);
+        vm.revertToState(snapshot);
+
+        policy.submitDisputes(_only(attestation));
+        assertEq(vault.claimable(DEPOSITOR), single);
+        assertEq(single, NET);
+        _assertOpen(ID, false);
+        assertTrue(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
+    }
+
+    function test_EmptyBatchDoesNothing() public {
+        _settleDeferred(ID, RECIPIENT);
+        vm.recordLogs();
+        policy.submitDisputes(new IDisputeVerifier.DisputeAttestation[](0));
+        assertEq(vm.getRecordedLogs().length, 0);
+        _assertOpen(ID, true);
+    }
+
+    /// @dev Every way another transaction can close a hold first: the rest of the batch still lands.
+    function test_BatchSkipsHoldsClosedBeforeIt() public {
+        bytes32[4] memory closed = [keccak256("unknown"), keccak256("released"), keccak256("waived"), keccak256("disputed")];
+        for (uint256 index = 1; index < closed.length; ++index) {
+            _settleDeferred(closed[index], RECIPIENT);
+        }
+        policy.submitDispute(_dispute(closed[3], 1, USD));
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(closed[2]));
+        vm.warp(MATURES_AT);
+        policy.release(_ids(closed[1]));
+
+        _settleDeferred(ID, RECIPIENT);
+        for (uint256 index; index < closed.length; ++index) {
+            uint256 snapshot = vm.snapshotState();
+            IDisputeVerifier.DisputeAttestation[] memory batch =
+                _batch(_dispute(closed[index], 1, USD, keccak256(abi.encode("late", index))), _dispute(ID, 1, USD));
+            _expectSkip(closed[index], P.SkipReason.STALE);
+            policy.submitDisputes(batch);
+            assertEq(vault.claimable(DEPOSITOR), 2 * NET);
+            _assertOpen(ID, false);
+            _assertNothingStranded();
+            vm.revertToState(snapshot);
+        }
+    }
+
+    function test_BatchNamesEachSkippedHold() public {
+        _settleDeferred(ID, RECIPIENT);
+        bytes32 unknown = keccak256("unknown");
+        IDisputeVerifier.DisputeAttestation[] memory batch = new IDisputeVerifier.DisputeAttestation[](3);
+        batch[0] = _dispute(ID, 1, USD);
+        batch[1] = _dispute(unknown, 1, USD);
+        batch[2] = _dispute(ID2, 1, USD);
+        _expectSkip(unknown, P.SkipReason.STALE);
+        _expectSkip(ID2, P.SkipReason.STALE);
+        policy.submitDisputes(batch);
+        assertEq(vault.claimable(DEPOSITOR), NET);
+    }
+
+    /// @dev What a maker's batch costs per hold, so clients can size one.
+    function test_BatchGasPerDispute() public {
+        uint256 count = 20;
+        IDisputeVerifier.DisputeAttestation[] memory batch = new IDisputeVerifier.DisputeAttestation[](count);
+        for (uint256 index; index < count; ++index) {
+            bytes32 id = keccak256(abi.encode("gas", index));
+            _settleDeferred(id, RECIPIENT);
+            batch[index] = _dispute(id, 1, USD);
+        }
+        uint256 before = gasleft();
+        policy.submitDisputes(batch);
+        assertLt((before - gasleft()) / count, 150_000);
+        assertEq(vault.claimable(DEPOSITOR), count * NET);
+    }
+
+    function test_BatchTakesOneDisputePerHold() public {
+        _settleDeferred(ID, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation[] memory twice =
+            _batch(_dispute(ID, 1, USD), _dispute(ID, 1, USD, REVERSAL_ID));
+        _expectSkip(ID, P.SkipReason.STALE);
+        policy.submitDisputes(twice);
+        assertEq(vault.claimable(DEPOSITOR), NET);
+        assertFalse(disputes.isNullified(keccak256(abi.encodePacked(METHOD, REVERSAL_ID))));
+    }
+
+    function test_BatchSkipsASecondShareButTakesAFullDisputeAfterIt() public {
+        _settleDeferred(ID, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation[] memory batch = new IDisputeVerifier.DisputeAttestation[](4);
+        batch[0] = _dispute(ID, 24e6, SHARE);
+        batch[1] = _dispute(ID, 10e6, SHARE, keccak256("another-scan"));
+        batch[2] = _dispute(ID, GROSS, SHARE, keccak256("whole"));
+        batch[3] = _dispute(ID, 1, USD, REVERSAL_ID);
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        policy.submitDisputes(batch);
+        assertEq(vault.claimable(DEPOSITOR), NET);
+        _assertOpen(ID, false);
+        _assertNothingStranded();
+    }
+
+    function test_BatchSkipsAMaturedPartialShareOnly() public {
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation[] memory batch =
+            _batch(_dispute(ID, 24e6, SHARE), _dispute(ID2, GROSS, SHARE));
+
+        vm.warp(MATURES_AT - 1);
+        uint256 snapshot = vm.snapshotState();
+        policy.submitDisputes(batch);
+        assertEq(vault.claimable(DEPOSITOR), DEFERRED_SHARE + NET);
+        vm.revertToState(snapshot);
+
+        vm.warp(MATURES_AT);
+        _expectSkip(ID, P.SkipReason.MATURED);
+        policy.submitDisputes(batch);
+        assertEq(vault.claimable(DEPOSITOR), NET);
+        _assertOpen(ID, true);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+        _assertOpen(ID2, false);
+        _assertNothingStranded();
+    }
+
+    /// @dev Evidence `submitDispute` would refuse on an open hold reverts the batch and leaves every hold as it was.
+    function test_InvalidEntryRevertsTheWholeBatch() public {
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation memory good = _dispute(ID, 1, USD);
+
+        IDisputeVerifier.DisputeAttestation memory altered = _dispute(ID2, 1, USD);
+        altered.dataHash = keccak256("altered");
+        vm.expectRevert(IDisputeVerifier.InvalidAttestation.selector);
+        policy.submitDisputes(_batch(good, altered));
+
+        IDisputeVerifier.DisputeAttestation memory spent = _dispute(ID2, 1, USD, _disputeId(ID));
+        vm.expectRevert(bytes("Nullifier already exists"));
+        policy.submitDisputes(_batch(good, spent));
+
+        IDisputeVerifier.DisputeAttestation memory zero = _dispute(ID2, 0, SHARE);
+        vm.expectRevert(P.ZeroClaim.selector);
+        policy.submitDisputes(_batch(good, zero));
+
+        IDisputeVerifier.DisputeAttestation memory unreadable = _dispute(ID2, 1, USD);
+        unreadable.data = hex"1234";
+        unreadable.dataHash = keccak256(unreadable.data);
+        vm.expectRevert();
+        policy.submitDisputes(_batch(good, unreadable));
+
+        _assertOpen(ID, true);
+        _assertOpen(ID2, true);
+        assertEq(vault.claimable(DEPOSITOR), 0);
+        assertFalse(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
+        policy.submitDisputes(_only(good));
+        assertEq(vault.claimable(DEPOSITOR), NET);
+    }
+
+    /// @dev A skip reads unverified data, so it must never pay, close or spend anything.
+    function test_SkippedEntryChangesNothing() public {
+        _settleDeferred(ID, RECIPIENT);
+        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        IDisputeVerifier.DisputeAttestation memory unsigned = _dispute(ID, GROSS, SHARE, keccak256("unsigned"));
+        unsigned.dataHash = bytes32(0);
+        vm.record();
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        policy.submitDisputes(_only(unsigned));
+        (, bytes32[] memory registryWrites) = vm.accesses(address(disputes));
+        (, bytes32[] memory vaultWrites) = vm.accesses(address(vault));
+        assertEq(registryWrites.length, 0);
+        assertEq(vaultWrites.length, 0);
+        _assertPartiallyDisputed(ID, true);
+        _assertLock(ID, RECIPIENT, NET - DEFERRED_SHARE, MATURES_AT);
+        assertEq(vault.claimable(DEPOSITOR), DEFERRED_SHARE);
+    }
+
+    function test_BatchCannotReenter() public {
+        PayoutHookTokenMock hookToken = new PayoutHookTokenMock();
+        _deploy(hookToken);
+        ReentrantPayoutRecipientMock recipient = new ReentrantPayoutRecipientMock();
+        _settleDeferred(ID, address(recipient));
+        _settleDeferred(ID2, RECIPIENT);
+        bytes[] memory payloads = new bytes[](1);
+        payloads[0] = abi.encodeCall(DisputeProtectionPolicyV3.submitDisputes, (_only(_dispute(ID2, 1, USD))));
+        recipient.arm(address(policy), payloads);
+        hookToken.setHookTarget(address(recipient));
+
+        vm.warp(MATURES_AT);
+        policy.release(_ids(ID));
+        assertEq(recipient.hookCalls(), 1);
+        assertEq(recipient.reentrySuccesses(), 0);
+        assertEq(recipient.failure(0), abi.encodeWithSignature("Error(string)", REENTRANT_CALL));
+        _assertOpen(ID2, true);
     }
 
     /* ============ Recipients that cannot receive ============ */

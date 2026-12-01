@@ -129,6 +129,31 @@ contract DisputeProtectionPolicyV3Handler is Test {
         }
     }
 
+    /// @dev Never reverts on signed evidence: whatever closed or narrowed a hold first, its entry is skipped.
+    function disputeBatch(uint256 index, uint256 rawClaim, bool shareFirst) external {
+        if (intents.length == 0) return;
+        bytes32 first = intents[index % intents.length];
+        bytes32 second = intents[(index / 7) % intents.length];
+        IDisputeVerifier.DisputeAttestation[] memory batch = new IDisputeVerifier.DisputeAttestation[](3);
+        uint256 claim = bound(rawClaim, 1, 2 * MAX_AMOUNT);
+        batch[0] = shareFirst ? _dispute(first, claim, SHARE, false) : _dispute(first, 1, USD, false);
+        batch[1] = _dispute(second, claim, SHARE, false);
+        batch[2] = _dispute(first, claim, SHARE, false);
+        (, uint256 firstBefore,) = vault.locks(first);
+        (, uint256 secondBefore,) = vault.locks(second);
+        uint256 depositorBefore = vault.claimable(DEPOSITOR);
+        policy.submitDisputes(batch);
+
+        (, uint256 firstAfter,) = vault.locks(first);
+        (, uint256 secondAfter,) = vault.locks(second);
+        delivered[first] += firstBefore - firstAfter;
+        if (second != first) delivered[second] += secondBefore - secondAfter;
+        uint256 paid = firstBefore - firstAfter + (second == first ? 0 : secondBefore - secondAfter);
+        require(vault.claimable(DEPOSITOR) - depositorBefore == paid, "batch paid something else");
+        if (policy.getProtection(first).partiallyDisputed) relocked[first] = true;
+        if (policy.getProtection(second).partiallyDisputed) relocked[second] = true;
+    }
+
     /// @dev Never reverts: stale, partially disputed and confirmed entries are skipped, and a due payout is made now.
     function confirmReceipt(uint256 index, uint256 rawOffset, bool alreadyDue) external {
         if (intents.length == 0) return;
@@ -301,7 +326,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
 
     function setUp() public {
         handler = new DisputeProtectionPolicyV3Handler();
-        bytes4[] memory selectors = new bytes4[](8);
+        bytes4[] memory selectors = new bytes4[](9);
         selectors[0] = handler.settle.selector;
         selectors[1] = handler.shareDispute.selector;
         selectors[2] = handler.fullDispute.selector;
@@ -310,6 +335,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
         selectors[5] = handler.warp.selector;
         selectors[6] = handler.claimDepositorAward.selector;
         selectors[7] = handler.waive.selector;
+        selectors[8] = handler.disputeBatch.selector;
         targetSelector(FuzzSelector(address(handler), selectors));
         targetContract(address(handler));
     }
