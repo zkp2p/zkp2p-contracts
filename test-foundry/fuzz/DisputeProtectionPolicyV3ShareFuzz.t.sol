@@ -15,7 +15,8 @@ import {NullifierRegistryV2} from "contracts/registries/NullifierRegistryV2.sol"
 import {NullifierRegistryV3} from "contracts/registries/NullifierRegistryV3.sol";
 import {OrchestratorRegistry} from "contracts/registries/OrchestratorRegistry.sol";
 import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol";
-import {ReceiptVerifier} from "contracts/unifiedVerifier/ReceiptVerifier.sol";
+import {PaymentVerifier} from "contracts/unifiedVerifier/PaymentVerifier.sol";
+import {INullifierRegistryV2} from "contracts/interfaces/INullifierRegistryV2.sol";
 import {AttestationVerifierMock} from "../mocks/AttestationVerifierMock.sol";
 
 /// @notice Share-dispute maths through the real policy and vault: the maker's share is the rounded-up proportional
@@ -48,7 +49,9 @@ contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
             address(this),
             vault,
             new DisputeVerifierV2(address(this), payments, new AttestationVerifierMock()),
-            new ReceiptVerifier(address(this), payments, new AttestationVerifierMock()),
+            new PaymentVerifier(
+                orchestrators, INullifierRegistryV2(address(payments)), new AttestationVerifierMock(), new AttestationVerifierMock()
+            ),
             disputes,
             orchestrators
         );

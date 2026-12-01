@@ -11,18 +11,20 @@ import {IDisputeVerifier} from "../interfaces/IDisputeVerifier.sol";
 import {IIntentSettlementPolicy} from "../interfaces/IIntentSettlementPolicy.sol";
 import {INullifierRegistry} from "../interfaces/INullifierRegistry.sol";
 import {IOrchestratorRegistry} from "../interfaces/IOrchestratorRegistry.sol";
-import {IReceiptVerifier} from "../interfaces/IReceiptVerifier.sol";
+import {IPaymentVerifierV3} from "../interfaces/IPaymentVerifierV3.sol";
+import {IPaymentVerifierV2} from "../interfaces/IPaymentVerifierV2.sol";
 import {IStakeVaultV2} from "../interfaces/IStakeVaultV2.sol";
 
 /**
  * @title DisputeProtectionPolicyV3
  * @notice Settles OrchestratorV4 payouts against the taker's stake, or defers them, for the signed dispute window.
- * A proven dispute pays the maker only the unpaid share of the release, and an enclave-signed receipt confirmation
- * releases the hold early when it matches the signed, nonzero hold reason recorded at settlement. A depositor can
+ * A proven dispute pays the maker only the unpaid share of the release. A hold settled with a nonzero hold reason
+ * ends early on an enclave-signed fresh proof of the same order's payment whose own dispute window ends sooner;
+ * the PaymentVerifier checks it and ties the fresh payment to the order. A depositor can
  * waive their own protection at any time. Anyone can put their own stake behind a deferred payout, which then goes to
  * its recipient while the stake stays locked until the hold's maturity.
- * @dev DisputeProtectionPolicyV2 plus the settled release amount, which makes share disputes possible, and a confirmed
- * releaseAt per protection, which makes it due at min(lock maturity, releaseAt). A share dispute pays the maker's
+ * @dev DisputeProtectionPolicyV2 plus the settled release amount, which makes share disputes possible, and a releaseAt
+ * per protection, set by a held payment proof, which makes it due at min(lock maturity, releaseAt). A share dispute pays the maker's
  * share and relocks the paid remainder until maturity, so the paid part stays disputable; a full dispute stays
  * possible until the protection is paid out. The StakeVaultV2 lock under the intent hash holds owner, amount and
  * maturity. Canonical USDC only.
@@ -30,7 +32,7 @@ import {IStakeVaultV2} from "../interfaces/IStakeVaultV2.sol";
 contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, ReentrancyGuard {
     /* ============ Structs ============ */
 
-    /// @dev Storage layout of a protection; the first four fields share one slot, so confirming a receipt rewrites a
+    /// @dev Storage layout of a protection; the first four fields share one slot, so recording a releaseAt rewrites a
     /// warm slot instead of initializing a new one. `getProtection` returns it in V2's leading order.
     struct ProtectionRecord {
         address depositor;
@@ -64,8 +66,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /// share claim verified for this policy would pay a whole lock on a policy that ignores the claimed amount.
     IDisputeVerifier public disputeVerifier;
 
-    /// @notice Verifier used to validate signed receipt confirmations.
-    IReceiptVerifier public receiptVerifier;
+    /// @notice Verifier that checks fresh payment proofs of fulfilled orders and ties them to their order.
+    IPaymentVerifierV3 public paymentVerifier;
 
     /// @dev Open protections keyed by globally unique intent hash; deleted on release or a whole-lock dispute.
     mapping(bytes32 => ProtectionRecord) internal protections;
@@ -77,7 +79,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
      * @param _owner Governance owner for policy and dependency configuration.
      * @param _stakeVault Vault holding and locking taker collateral.
      * @param _disputeVerifier Deployed verifier for signed dispute evidence, used by no other policy.
-     * @param _receiptVerifier Deployed verifier for signed receipt confirmations.
+     * @param _paymentVerifier Deployed PaymentVerifier, which checks held payment proofs.
      * @param _disputeNullifierRegistry Dedicated registry that rejects reused dispute nullifiers.
      * @param _orchestratorRegistry Registry of orchestrators allowed to call the settlement callbacks.
      */
@@ -85,19 +87,19 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         address _owner,
         IStakeVaultV2 _stakeVault,
         IDisputeVerifier _disputeVerifier,
-        IReceiptVerifier _receiptVerifier,
+        IPaymentVerifierV3 _paymentVerifier,
         INullifierRegistry _disputeNullifierRegistry,
         IOrchestratorRegistry _orchestratorRegistry
     ) {
         if (_owner == address(0)) revert ZeroAddress();
         _validateDependency(address(_stakeVault));
         _validateDependency(address(_disputeVerifier));
-        _validateDependency(address(_receiptVerifier));
+        _validateDependency(address(_paymentVerifier));
         _validateDependency(address(_disputeNullifierRegistry));
         _validateDependency(address(_orchestratorRegistry));
         stakeVault = _stakeVault;
         disputeVerifier = _disputeVerifier;
-        receiptVerifier = _receiptVerifier;
+        paymentVerifier = _paymentVerifier;
         disputeNullifierRegistry = _disputeNullifierRegistry;
         orchestratorRegistry = _orchestratorRegistry;
         _transferOwnership(_owner);
@@ -158,9 +160,9 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /// @inheritdoc IDisputeProtectionPolicyV3
-    function confirmReceipts(IReceiptVerifier.ReceiptAttestation[] calldata _receipts) external override nonReentrant {
-        for (uint256 i = 0; i < _receipts.length; i++) {
-            _confirmReceipt(_receipts[i]);
+    function proveHeldPayments(IPaymentVerifierV2.VerifyPaymentData[] calldata _proofs) external override nonReentrant {
+        for (uint256 i = 0; i < _proofs.length; i++) {
+            _proveHeldPayment(_proofs[i]);
         }
     }
 
@@ -239,15 +241,16 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /**
-     * @notice GOVERNANCE ONLY: Replaces the verifier used for future receipt confirmations. Rotating it invalidates
-     * confirmations signed for the previous verifier but not yet submitted.
-     * @param _verifier New non-zero deployed receipt verifier.
+     * @notice GOVERNANCE ONLY: Replaces the verifier for future held payment proofs. It must write to the nullifier
+     * registry that payment methods are routed through, or no proof finds its order's fulfilment. Rotating it
+     * invalidates proofs signed for the previous verifier but not yet submitted.
+     * @param _verifier New non-zero deployed PaymentVerifier.
      */
-    function setReceiptVerifier(address _verifier) external onlyOwner {
+    function setPaymentVerifier(address _verifier) external onlyOwner {
         _validateDependency(_verifier);
-        address previousVerifier = address(receiptVerifier);
-        receiptVerifier = IReceiptVerifier(_verifier);
-        emit ReceiptVerifierUpdated(previousVerifier, _verifier);
+        address previousVerifier = address(paymentVerifier);
+        paymentVerifier = IPaymentVerifierV3(_verifier);
+        emit PaymentVerifierUpdated(previousVerifier, _verifier);
     }
 
     /**
@@ -344,7 +347,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         if (block.timestamp >= _dueAt(_protection, _maturesAt)) return (true, SkipReason.MATURED);
     }
 
-    /// @dev When anyone may release the hold: its confirmed release time when that is earlier, else its maturity.
+    /// @dev When anyone may release the hold: the release time a held payment proof set when that is earlier, else its
+    /// maturity.
     function _dueAt(ProtectionRecord storage _protection, uint64 _maturesAt) internal view returns (uint64) {
         uint64 releaseAt = _protection.releaseAt;
         return releaseAt != 0 && releaseAt < _maturesAt ? releaseAt : _maturesAt;
@@ -371,31 +375,54 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         emit ProtectionReleased(_intentHash);
     }
 
-    /// @dev Skips stale, partially disputed and repeated entries so one never sinks a keeper's batch; a payout already
-    /// due is made now instead of stored, unless the vault cannot make it.
-    function _confirmReceipt(IReceiptVerifier.ReceiptAttestation calldata _receipt) internal {
-        bytes32 intentHash = _receipt.intentHash;
+    /**
+     * @dev Skips, unverified, entries whose protection state decides them, so one never sinks a keeper's batch. A
+     * verified proof moves the release to now plus its own window when that is sooner than the current due time; a
+     * zero window pays out now, unless the vault cannot make the payout.
+     */
+    function _proveHeldPayment(IPaymentVerifierV2.VerifyPaymentData calldata _proof) internal {
+        bytes32 intentHash = _proof.intentHash;
         ProtectionRecord storage protection = protections[intentHash];
-        if (protection.depositor == address(0)) {
-            emit ReceiptSkipped(intentHash, SkipReason.STALE);
-            return;
-        }
-        if (protection.partiallyDisputed) {
-            emit ReceiptSkipped(intentHash, SkipReason.PARTIALLY_DISPUTED);
-            return;
-        }
-        if (protection.releaseAt != 0) {
-            emit ReceiptSkipped(intentHash, SkipReason.ALREADY_CONFIRMED);
+        (,, uint64 maturesAt) = stakeVault.locks(intentHash);
+        (bool skipped, SkipReason reason) = _proofSkip(protection, maturesAt);
+        if (skipped) {
+            emit ProofSkipped(intentHash, reason);
             return;
         }
 
-        uint64 releaseAt = receiptVerifier.verifyReceipt(_receipt, protection.paymentMethod, protection.holdReason);
-        emit ReceiptConfirmed(intentHash, releaseAt);
-        if (block.timestamp >= releaseAt) {
+        (IPaymentVerifierV2.PaymentVerificationResultV2 memory result, bytes memory settlementData) =
+            paymentVerifier.verifyHeldPayment(_proof);
+        if (result.payment.method != protection.paymentMethod) {
+            revert PaymentMethodMismatch(intentHash, protection.paymentMethod, result.payment.method);
+        }
+        if (result.releaseAmount < protection.releaseAmount) {
+            revert ReleaseNotCovered(intentHash, protection.releaseAmount, result.releaseAmount);
+        }
+
+        uint64 dueAt = _dueAt(protection, maturesAt);
+        uint256 window = abi.decode(settlementData, (uint256));
+        if (window >= dueAt - block.timestamp) {
+            emit HeldPaymentProven(intentHash, dueAt);
+            return;
+        }
+        uint64 releaseAt = uint64(block.timestamp + window);
+        emit HeldPaymentProven(intentHash, releaseAt);
+        if (window == 0) {
             if (_tryPayOut(intentHash)) return;
-            emit ReceiptPayoutFailed(intentHash);
+            emit EarlyPayoutFailed(intentHash);
         }
         protection.releaseAt = releaseAt;
+    }
+
+    /// @dev Whether a hold can no longer end early: a share dispute fixed the remainder's maturity, it was settled
+    /// without a hold reason (a default chargeback hold), or `release` can already pay it.
+    function _proofSkip(ProtectionRecord storage _protection, uint64 _maturesAt)
+        internal view returns (bool skipped, SkipReason reason)
+    {
+        if (_protection.depositor == address(0)) return (true, SkipReason.STALE);
+        if (_protection.partiallyDisputed) return (true, SkipReason.PARTIALLY_DISPUTED);
+        if (_protection.holdReason == bytes32(0)) return (true, SkipReason.NOT_RELEASABLE);
+        if (block.timestamp >= _dueAt(_protection, _maturesAt)) return (true, SkipReason.MATURED);
     }
 
     /**

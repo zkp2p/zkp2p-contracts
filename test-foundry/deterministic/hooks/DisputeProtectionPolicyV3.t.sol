@@ -19,7 +19,8 @@ import {NullifierRegistryV2} from "contracts/registries/NullifierRegistryV2.sol"
 import {NullifierRegistryV3} from "contracts/registries/NullifierRegistryV3.sol";
 import {OrchestratorRegistry} from "contracts/registries/OrchestratorRegistry.sol";
 import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol";
-import {ReceiptVerifier} from "contracts/unifiedVerifier/ReceiptVerifier.sol";
+import {PaymentVerifier} from "contracts/unifiedVerifier/PaymentVerifier.sol";
+import {INullifierRegistryV2} from "contracts/interfaces/INullifierRegistryV2.sol";
 import {AttestationVerifierMock} from "../../mocks/AttestationVerifierMock.sol";
 import {BlacklistTokenMock} from "../../mocks/BlacklistTokenMock.sol";
 import {PayoutHookTokenMock} from "../../mocks/PayoutHookTokenMock.sol";
@@ -70,7 +71,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     StakeVaultV2 internal vault;
     DisputeProtectionPolicyV3 internal policy;
     DisputeVerifierV2 internal verifier;
-    ReceiptVerifier internal receipts;
+    PaymentVerifier internal paymentVerifier;
     NullifierRegistry internal disputes;
     NullifierRegistryV3 internal payments;
     OrchestratorRegistry internal orchestrators;
@@ -89,10 +90,12 @@ contract DisputeProtectionPolicyV3Test is Test {
         payments.addWritePermission(address(this));
         disputes = new NullifierRegistry();
         verifier = new DisputeVerifierV2(address(this), payments, new AttestationVerifierMock());
-        receipts = new ReceiptVerifier(address(this), payments, new AttestationVerifierMock());
         orchestrators = new OrchestratorRegistry();
         orchestrators.addOrchestrator(address(this));
-        policy = new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, disputes, orchestrators);
+        paymentVerifier = new PaymentVerifier(
+            orchestrators, INullifierRegistryV2(address(payments)), new AttestationVerifierMock(), new AttestationVerifierMock()
+        );
+        policy = new DisputeProtectionPolicyV3(address(this), vault, verifier, paymentVerifier, disputes, orchestrators);
         disputes.addWritePermission(address(policy));
         vault.setController(address(policy), true);
     }
@@ -1547,34 +1550,34 @@ contract DisputeProtectionPolicyV3Test is Test {
 
     function test_ConstructorRejectsZeroOwnerAndMissingVerifiers() public {
         vm.expectRevert(P.ZeroAddress.selector);
-        new DisputeProtectionPolicyV3(address(0), vault, verifier, receipts, disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(0), vault, verifier, paymentVerifier, disputes, orchestrators);
 
         vm.expectRevert(P.ZeroAddress.selector);
-        new DisputeProtectionPolicyV3(address(this), vault, DisputeVerifierV2(address(0)), receipts, disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(this), vault, DisputeVerifierV2(address(0)), paymentVerifier, disputes, orchestrators);
         vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
-        new DisputeProtectionPolicyV3(address(this), vault, DisputeVerifierV2(STRANGER), receipts, disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(this), vault, DisputeVerifierV2(STRANGER), paymentVerifier, disputes, orchestrators);
 
         vm.expectRevert(P.ZeroAddress.selector);
-        new DisputeProtectionPolicyV3(address(this), vault, verifier, ReceiptVerifier(address(0)), disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, PaymentVerifier(address(0)), disputes, orchestrators);
         vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
-        new DisputeProtectionPolicyV3(address(this), vault, verifier, ReceiptVerifier(STRANGER), disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, PaymentVerifier(STRANGER), disputes, orchestrators);
     }
 
     function test_ConstructorRejectsMissingVaultAndRegistries() public {
         vm.expectRevert(P.ZeroAddress.selector);
-        new DisputeProtectionPolicyV3(address(this), StakeVaultV2(address(0)), verifier, receipts, disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(this), StakeVaultV2(address(0)), verifier, paymentVerifier, disputes, orchestrators);
         vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
-        new DisputeProtectionPolicyV3(address(this), StakeVaultV2(STRANGER), verifier, receipts, disputes, orchestrators);
+        new DisputeProtectionPolicyV3(address(this), StakeVaultV2(STRANGER), verifier, paymentVerifier, disputes, orchestrators);
 
         vm.expectRevert(P.ZeroAddress.selector);
-        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, NullifierRegistry(address(0)), orchestrators);
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, paymentVerifier, NullifierRegistry(address(0)), orchestrators);
         vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
-        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, NullifierRegistry(STRANGER), orchestrators);
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, paymentVerifier, NullifierRegistry(STRANGER), orchestrators);
 
         vm.expectRevert(P.ZeroAddress.selector);
-        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, disputes, OrchestratorRegistry(address(0)));
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, paymentVerifier, disputes, OrchestratorRegistry(address(0)));
         vm.expectRevert(abi.encodeWithSelector(P.InvalidContract.selector, STRANGER));
-        new DisputeProtectionPolicyV3(address(this), vault, verifier, receipts, disputes, OrchestratorRegistry(STRANGER));
+        new DisputeProtectionPolicyV3(address(this), vault, verifier, paymentVerifier, disputes, OrchestratorRegistry(STRANGER));
     }
 
     function test_Views() public view {
@@ -1582,7 +1585,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(policy.MAX_DISPUTE_WINDOW(), 180 days);
         assertEq(address(policy.stakeVault()), address(vault));
         assertEq(address(policy.disputeVerifier()), address(verifier));
-        assertEq(address(policy.receiptVerifier()), address(receipts));
+        assertEq(address(policy.paymentVerifier()), address(paymentVerifier));
         assertEq(address(policy.disputeNullifierRegistry()), address(disputes));
         assertEq(address(policy.orchestratorRegistry()), address(orchestrators));
         assertEq(policy.owner(), address(this));

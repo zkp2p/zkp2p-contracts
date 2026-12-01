@@ -4,9 +4,7 @@ pragma solidity ^0.8.18;
 import {Test} from "forge-std/Test.sol";
 
 import {UnifiedPaymentVerifierV5} from "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol";
-import {ReceiptVerifier} from "contracts/unifiedVerifier/ReceiptVerifier.sol";
 import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol";
-import {IReceiptVerifier} from "contracts/interfaces/IReceiptVerifier.sol";
 import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
 import {SimpleAttestationVerifier} from "contracts/unifiedVerifier/SimpleAttestationVerifier.sol";
 import {NullifierRegistry} from "contracts/registries/NullifierRegistry.sol";
@@ -204,7 +202,7 @@ contract UnifiedPaymentVerifierV5Test is Test {
     }
 
     /// @dev X Money inputs and expected evidence key from attestation-service's payment-evidence-nullifier.json.
-    function test_ReceiptAndDisputeBindOnlyToTheSettledPaymentAttestation() public {
+    function test_DisputeBindsOnlyToTheSettledPaymentAttestation() public {
         (IPaymentVerifierV2.PaymentDetails memory payment, IPaymentVerifierV2.IntentSnapshot memory snapshot) =
             _xMoneyEvidenceFixture();
         bytes32 intentHash = snapshot.intentHash;
@@ -221,11 +219,6 @@ contract UnifiedPaymentVerifierV5Test is Test {
         _verify(intentHash, _sign(intentHash, releaseAmount, data, WITNESS_KEY));
         assertEq(nullifierRegistry.intentHashByNullifier(paymentKey), intentHash);
         assertEq(nullifierRegistry.intentHashByNullifier(settledKey), intentHash);
-
-        ReceiptVerifier receipts = new ReceiptVerifier(address(this), nullifierRegistry, attestationVerifier);
-        IReceiptVerifier.ReceiptAttestation memory receipt =
-            _signedReceipt(receipts, intentHash, payment.method, holdReason, settledKey);
-        assertEq(receipts.verifyReceipt(receipt, payment.method, holdReason), receipt.releaseAt);
 
         DisputeVerifierV2 disputes = new DisputeVerifierV2(address(this), nullifierRegistry, attestationVerifier);
         IDisputeVerifier.DisputeDetails memory details = IDisputeVerifier.DisputeDetails({
@@ -265,10 +258,6 @@ contract UnifiedPaymentVerifierV5Test is Test {
             vm.expectRevert(bytes(reason));
             _verify(intentHash, otherProof);
             assertFalse(nullifierRegistry.isNullified(otherKey));
-
-            receipt = _signedReceipt(receipts, intentHash, payment.method, holdReason, otherKey);
-            vm.expectRevert(abi.encodeWithSelector(IReceiptVerifier.InvalidPaymentBinding.selector, intentHash, otherKey));
-            receipts.verifyReceipt(receipt, payment.method, holdReason);
 
             dispute = _signedDispute(disputes, intentHash, details, otherKey);
             vm.expectRevert(abi.encodeWithSelector(IDisputeVerifier.InvalidPaymentBinding.selector, intentHash, otherKey));
@@ -663,20 +652,6 @@ contract UnifiedPaymentVerifierV5Test is Test {
         intent.conversionRate = snapshot.conversionRate;
         caller.setIntent(snapshot.intentHash, intent);
         verifier.addPaymentMethod(snapshot.paymentMethod);
-    }
-
-    function _signedReceipt(
-        ReceiptVerifier receipts,
-        bytes32 intentHash,
-        bytes32 method,
-        bytes32 holdReason,
-        bytes32 key
-    ) internal view returns (IReceiptVerifier.ReceiptAttestation memory receipt) {
-        receipt.intentHash = intentHash;
-        receipt.releaseAt = 1_796_039_940;
-        receipt.data = abi.encode(method, holdReason, _nullifiers(key));
-        receipt.dataHash = keccak256(receipt.data);
-        receipt.signatures = _signDigest(receipts.hashReceiptAttestation(receipt), WITNESS_KEY);
     }
 
     function _signedDispute(

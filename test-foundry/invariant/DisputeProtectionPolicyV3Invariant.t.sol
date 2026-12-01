@@ -8,7 +8,9 @@ import {DisputeProtectionPolicyV3} from "contracts/hooks/DisputeProtectionPolicy
 import {IDisputeProtectionPolicyV3 as P} from "contracts/interfaces/IDisputeProtectionPolicyV3.sol";
 import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
 import {IIntentSettlementPolicy as S} from "contracts/interfaces/IIntentSettlementPolicy.sol";
-import {IReceiptVerifier} from "contracts/interfaces/IReceiptVerifier.sol";
+import {INullifierRegistryV2} from "contracts/interfaces/INullifierRegistryV2.sol";
+import {IPaymentVerifierV2 as V} from "contracts/interfaces/IPaymentVerifierV2.sol";
+import {IPaymentVerifierV3} from "contracts/interfaces/IPaymentVerifierV3.sol";
 import {IStakeVaultV2} from "contracts/interfaces/IStakeVaultV2.sol";
 import {StakeVaultV2} from "contracts/StakeVaultV2.sol";
 import {USDCMock} from "contracts/mocks/USDCMock.sol";
@@ -17,10 +19,11 @@ import {NullifierRegistryV2} from "contracts/registries/NullifierRegistryV2.sol"
 import {NullifierRegistryV3} from "contracts/registries/NullifierRegistryV3.sol";
 import {OrchestratorRegistry} from "contracts/registries/OrchestratorRegistry.sol";
 import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol";
-import {ReceiptVerifier} from "contracts/unifiedVerifier/ReceiptVerifier.sol";
+import {PaymentVerifier} from "contracts/unifiedVerifier/PaymentVerifier.sol";
 import {AttestationVerifierMock} from "../mocks/AttestationVerifierMock.sol";
 
-/// @notice Drives DisputeProtectionPolicyV3 through random settlements, share and full disputes, receipts, releases, waivers
+/// @notice Drives DisputeProtectionPolicyV3 through random settlements, share and full disputes, held payment proofs,
+/// releases, waivers, backings
 /// and time, and keeps ghost accounting of what each protection has paid out.
 contract DisputeProtectionPolicyV3Handler is Test {
     error UnexpectedRevert(bytes reason);
@@ -58,11 +61,19 @@ contract DisputeProtectionPolicyV3Handler is Test {
         NullifierRegistry disputes = new NullifierRegistry();
         OrchestratorRegistry orchestrators = new OrchestratorRegistry();
         orchestrators.addOrchestrator(address(this));
+        PaymentVerifier paymentVerifier = new PaymentVerifier(
+            orchestrators,
+            INullifierRegistryV2(address(payments)),
+            new AttestationVerifierMock(),
+            new AttestationVerifierMock()
+        );
+        paymentVerifier.addPaymentMethod(METHOD);
+        payments.addWritePermission(address(paymentVerifier));
         policy = new DisputeProtectionPolicyV3(
             address(this),
             vault,
             new DisputeVerifierV2(address(this), payments, new AttestationVerifierMock()),
-            new ReceiptVerifier(address(this), payments, new AttestationVerifierMock()),
+            paymentVerifier,
             disputes,
             orchestrators
         );
@@ -155,23 +166,27 @@ contract DisputeProtectionPolicyV3Handler is Test {
         if (policy.getProtection(second).partiallyDisputed) relocked[second] = true;
     }
 
-    /// @dev Never reverts: stale, partially disputed and confirmed entries are skipped, and a due payout is made now.
-    function confirmReceipt(uint256 index, uint256 rawOffset, bool alreadyDue) external {
+    /// @dev Never reverts: stale, partially disputed and due entries are skipped, and a zero window pays out now. A
+    /// proof only ever brings the due time forward, never past maturity, and never moves the maturity.
+    function proveHeldPayment(uint256 index, uint256 rawWindow, bool zeroWindow) external {
         if (intents.length == 0) return;
         bytes32 intentHash = intents[index % intents.length];
-        uint64 releaseAt = alreadyDue
-            ? uint64(bound(rawOffset, 1, block.timestamp))
-            : uint64(block.timestamp + bound(rawOffset, 1, 60 days));
-        bytes32[] memory candidates = new bytes32[](1);
-        candidates[0] = _nullifier(intentHash);
-        bytes memory data = abi.encode(METHOD, _holdReason(intentHash), candidates);
-        IReceiptVerifier.ReceiptAttestation[] memory receipts = new IReceiptVerifier.ReceiptAttestation[](1);
-        receipts[0] = IReceiptVerifier.ReceiptAttestation(intentHash, releaseAt, keccak256(data), new bytes[](0), data);
+        uint256 window = zeroWindow ? 0 : bound(rawWindow, 1, 60 days);
+        V.VerifyPaymentData[] memory proofs = new V.VerifyPaymentData[](1);
+        proofs[0] = _heldProof(intentHash, window);
 
+        P.Protection memory before = policy.getProtection(intentHash);
         (address owner,, uint64 maturesAt) = vault.locks(intentHash);
         uint256 ownerBefore = _ownerValue(owner);
-        policy.confirmReceipts(receipts);
+        policy.proveHeldPayments(proofs);
         _recordPayout(intentHash, owner, ownerBefore, maturesAt);
+
+        (address ownerAfter,, uint64 maturesAfter) = vault.locks(intentHash);
+        if (ownerAfter == address(0)) return;
+        assertEq(maturesAfter, maturesAt, "a proof moved the maturity");
+        uint64 dueBefore = _dueAt(before.releaseAt, maturesAt);
+        uint64 dueAfter = _dueAt(policy.getProtection(intentHash).releaseAt, maturesAt);
+        assertLe(dueAfter, dueBefore, "a proof pushed the due time back");
     }
 
     function release(uint256 index, bool warpToDue) external {
@@ -329,6 +344,25 @@ contract DisputeProtectionPolicyV3Handler is Test {
         return IDisputeVerifier.DisputeAttestation(intentHash, keccak256(data), new bytes[](0), data);
     }
 
+    /// @dev A fresh proof of the order's payment: its own key plus the day-0 key fulfilment bound, covering any release.
+    function _heldProof(bytes32 intentHash, uint256 window) internal pure returns (V.VerifyPaymentData memory) {
+        bytes32[] memory keys = new bytes32[](2);
+        keys[0] = keccak256(abi.encode("fresh", intentHash));
+        keys[1] = _nullifier(intentHash);
+        bytes memory data = abi.encode(
+            V.PaymentDetails(METHOD, keccak256("payee"), 1, USD, 1, keccak256(abi.encode("fresh-id", intentHash))),
+            V.IntentSnapshot(
+                intentHash, MAX_AMOUNT, METHOD, USD, keccak256("payee"), 1e18, 1, 0, bytes32(0), address(0x7)
+            ),
+            abi.encode(window),
+            keys
+        );
+        IPaymentVerifierV3.PaymentAttestation memory attestation = IPaymentVerifierV3.PaymentAttestation(
+            intentHash, MAX_AMOUNT, keccak256(data), new bytes[](0), data, ""
+        );
+        return V.VerifyPaymentData(intentHash, abi.encode(attestation), "");
+    }
+
     function _expect(bytes memory reason, bytes4 first, bytes4 second, bytes4 third) internal pure {
         bytes4 selector = bytes4(reason);
         if (selector != first && selector != second && selector != third) revert UnexpectedRevert(reason);
@@ -368,7 +402,7 @@ contract DisputeProtectionPolicyV3InvariantTest is StdInvariant, Test {
         selectors[0] = handler.settle.selector;
         selectors[1] = handler.shareDispute.selector;
         selectors[2] = handler.fullDispute.selector;
-        selectors[3] = handler.confirmReceipt.selector;
+        selectors[3] = handler.proveHeldPayment.selector;
         selectors[4] = handler.release.selector;
         selectors[5] = handler.warp.selector;
         selectors[6] = handler.claimDepositorAward.selector;
