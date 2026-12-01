@@ -367,14 +367,15 @@ async function rehearseHolds(ctx) {
     { [type]: fields.map(([name, type]) => ({ name, type })) }, value);
   const nullifierOf = (paymentId) => utils.solidityKeccak256(["bytes32", "bytes32"], [method, paymentId]);
   /** A payment proof in UPV5's format, which PaymentVerifier shares; only the verifying contract differs. */
-  const paymentProof = async ({ hash, taker, signalTimestamp }, paymentId, settlementWindow, nullifiers, witness, verifyingContract) => {
+  const paymentProof = async ({ hash, taker, signalTimestamp }, paymentId, settlementWindow, nullifiers, witness, verifyingContract,
+    type = "PaymentAttestation") => {
     const data = encode(["tuple(bytes32,bytes32,uint256,bytes32,uint256,bytes32)",
       "tuple(bytes32,uint256,bytes32,bytes32,bytes32,uint256,uint256,uint256,bytes32,address)", "bytes", "bytes32[]"],
     [[method, payee, amount.div(10000), usd, (await clock()) * 1000, paymentId],
       [hash, amount, method, usd, payee, rate, signalTimestamp, 0, empty, taker], encode(["uint256", "bytes32"], [settlementWindow, reason]),
       nullifiers]);
     const dataHash = utils.keccak256(data);
-    const signature = await sign(witness, "UnifiedPaymentVerifier", verifyingContract, "PaymentAttestation",
+    const signature = await sign(witness, "UnifiedPaymentVerifier", verifyingContract, type,
       [["intentHash", "bytes32"], ["releaseAmount", "uint256"], ["dataHash", "bytes32"]],
       { intentHash: hash, releaseAmount: amount, dataHash });
     return { signature, proof: encode(["tuple(bytes32,uint256,bytes32,bytes[],bytes,bytes)"], [[hash, amount, dataHash, [signature], data, "0x"]]) };
@@ -415,13 +416,14 @@ async function rehearseHolds(ctx) {
   };
   /**
    * A fresh proof of a fulfilled hold's payment: a new payment ID's nullifier, then the fulfilment's nullifier as the
-   * anchor PaymentVerifier requires last. Signed for PaymentVerifier by the enclave unless a test says otherwise.
+   * anchor PaymentVerifier requires last. Signed as a HeldPaymentAttestation for PaymentVerifier by the enclave unless
+   * a test says otherwise.
    */
   const heldProof = async (hold, settlementWindow, { witness = enclaveWitness, verifyingContract = paymentVerifier.address,
-    anchorFirst = false } = {}) => {
+    anchorFirst = false, type = "HeldPaymentAttestation" } = {}) => {
     const freshId = utils.id(hold.paymentId + "/fresh"), fresh = nullifierOf(freshId);
     const nullifiers = anchorFirst ? [hold.nullifier, fresh] : [fresh, hold.nullifier];
-    const { signature, proof } = await paymentProof(hold, freshId, settlementWindow, nullifiers, witness, verifyingContract);
+    const { signature, proof } = await paymentProof(hold, freshId, settlementWindow, nullifiers, witness, verifyingContract, type);
     return { fresh, signature, entry: { intentHash: hold.hash, paymentProof: proof, data: "0x" } };
   };
   const badSignature = /Not enough valid witness signatures/;
@@ -488,7 +490,7 @@ async function rehearseHolds(ctx) {
 
     const immediate = await open("held-now", v3);
     const valid = await heldProof(immediate, 0);
-    for (const forged of [{ witness: paymentWitness }, { verifyingContract: pins.unifiedPaymentVerifierV5 }]) {
+    for (const forged of [{ witness: paymentWitness }, { verifyingContract: pins.unifiedPaymentVerifierV5 }, { type: "PaymentAttestation" }]) {
       await assert.rejects(v3.callStatic.proveHeldPayments([(await heldProof(immediate, 0, forged)).entry]), badSignature);
     }
     await assert.rejects(v3.callStatic.proveHeldPayments([(await heldProof(immediate, 0, { anchorFirst: true })).entry]),
@@ -514,7 +516,7 @@ async function rehearseHolds(ctx) {
     await assertPaid(scheduled, () => v3.release([scheduled.hash]));
     assert.ok(scheduled.lock.maturesAt.gt(await clock()));
     log("Enclave-signed held proofs released at once and on schedule; a full window changed nothing; " +
-      "other signers, domains, a misplaced anchor and dispute reuse rejected; a replay was skipped");
+      "other signers, domains, the fulfilment type, a misplaced anchor and dispute reuse rejected; a replay was skipped");
     stillOpen = await open("survives-unmount", v3);
   });
 
