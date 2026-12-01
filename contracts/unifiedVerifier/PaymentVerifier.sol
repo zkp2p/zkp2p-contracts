@@ -20,10 +20,11 @@ import { IPaymentVerifierV3 } from "../interfaces/IPaymentVerifierV3.sol";
  * `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`.
  * Both paths share decoding, field checks and the signature check, and differ in what ties a proof to its intent:
  * - fulfilment: the snapshot matches the orchestrator's live intent, and every nullifier is unused;
- * - held proof: a nullifier is already bound to the intent, which only its fulfilment binds, and the signer is one
- *   `heldAttestationVerifier` trusts (the enclave only). Its other nullifiers are bound now.
+ * - held proof: its last nullifier is already bound to the intent, which only its fulfilment binds, and the signer is
+ *   one `heldAttestationVerifier` trusts (the enclave only). Its other nullifiers are bound now.
  * A held proof carries a bound nullifier, so it can never fulfil an intent, and a fulfilment proof of an unfulfilled
- * intent carries none, so it can never pass as a held proof.
+ * intent carries none, so it can never pass as a held proof. The attestation service puts the order's day-0 evidence
+ * nullifier last, which commits to every term the order was fulfilled on, so a held proof also cannot restate them.
  * @dev The attestation service derives the nullifiers and owns what they mean. It must scope each one to its
  * payment method, keep the derivation of every existing identifier kind unchanged so settled payments stay
  * spent, and give every proof route for a transfer a common nullifier. This contract does not hash or interpret
@@ -226,19 +227,18 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
     }
 
     /**
-     * Binds a held proof's nullifiers to its intent. At least one must already be bound to the intent, read before
-     * anything is written: only that intent's fulfilment binds nullifiers to it, so a held proof can tie a payment
-     * only to an order that was fulfilled. The rest are bound now, and one bound elsewhere reverts. Nullifiers already
-     * bound to the intent are skipped, so the same proof can be verified again.
+     * Binds a held proof's nullifiers to its intent. The last one is the anchor and must already be bound to the
+     * intent, read before anything is written: only that intent's fulfilment binds nullifiers to it, so a held proof
+     * can tie a payment only to an order that was fulfilled. The attestation service anchors on the order's day-0
+     * evidence nullifier, which commits to the fulfilled terms (payee, amounts, owner), not on a payment ID that
+     * another proof of the same order could share. The rest are bound now, and one bound elsewhere reverts. Nullifiers
+     * already bound to the intent are skipped, so the same proof can be verified again.
      */
     function _bindToFulfilledIntent(bytes32[] memory _nullifiers, bytes32 _intentHash) internal {
-        bool fulfilled;
-        for (uint256 i = 0; i < _nullifiers.length && !fulfilled; i++) {
-            fulfilled = nullifierRegistry.intentHashByNullifier(_nullifiers[i]) == _intentHash;
-        }
-        require(fulfilled, "UPV: Intent not fulfilled");
+        uint256 anchor = _nullifiers.length - 1;
+        require(nullifierRegistry.intentHashByNullifier(_nullifiers[anchor]) == _intentHash, "UPV: Intent not fulfilled");
 
-        for (uint256 i = 0; i < _nullifiers.length; i++) {
+        for (uint256 i = 0; i < anchor; i++) {
             if (nullifierRegistry.intentHashByNullifier(_nullifiers[i]) != _intentHash) {
                 _validateAndAddNullifier(_nullifiers[i], _intentHash);
             }

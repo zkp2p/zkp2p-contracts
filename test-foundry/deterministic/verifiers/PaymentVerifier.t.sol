@@ -341,6 +341,21 @@ contract PaymentVerifierTest is Test {
         _fulfil(INTENT_A, _proof(INTENT_A, _keys(FRESH_KEY), "", ENCLAVE_KEY));
     }
 
+    /// @dev Someone able to sign a second order proof could restate the order's terms around its public payment ID.
+    /// The anchor is the last key, where the enclave puts the evidence key that commits to the fulfilled terms, so a
+    /// bound payment-ID key anywhere else anchors nothing.
+    function test_OnlyTheLastNullifierAnchors() public {
+        _fulfil(INTENT_A, _proof(INTENT_A, _keys(DAY0_KEY, SHARED_KEY), "", SUPPORT_KEY));
+
+        bytes memory restated = _heldProof(INTENT_A, _keys(DAY0_KEY, FRESH_KEY), abi.encode(uint256(0)));
+        vm.expectRevert("UPV: Intent not fulfilled");
+        _verifyHeld(INTENT_A, restated);
+        assertFalse(nullifierRegistry.isNullified(FRESH_KEY));
+
+        _verifyHeld(INTENT_A, _heldProof(INTENT_A, _keys(DAY0_KEY, FRESH_KEY, SHARED_KEY), abi.encode(uint256(0))));
+        assertEq(nullifierRegistry.intentHashByNullifier(FRESH_KEY), INTENT_A);
+    }
+
     function test_HeldProofRefusesAPaymentAnotherOrderSpent() public {
         _fulfil(INTENT_A, _proof(INTENT_A, _keys(DAY0_KEY), "", ENCLAVE_KEY));
         _fulfil(INTENT_B, _proof(INTENT_B, _keys(OTHER_KEY), "", ENCLAVE_KEY));

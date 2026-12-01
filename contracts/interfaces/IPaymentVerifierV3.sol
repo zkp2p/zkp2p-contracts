@@ -51,9 +51,10 @@ interface IPaymentVerifierV3 is IPaymentVerifierV2 {
     /**
      * @notice Verifies an enclave-signed proof of an already fulfilled order's payment and binds the proof's
      * nullifiers to that order. Anyone may call it.
-     * @dev The proof must carry at least one nullifier already bound to `intentHash`, which only that order's
-     * fulfilment binds. Each other nullifier is bound now; one bound to another intent reverts. Calling it again with
-     * the same proof changes nothing. `data` is ignored.
+     * @dev The proof's last nullifier must already be bound to `intentHash`, which only that order's fulfilment binds;
+     * the attestation service puts the order's day-0 evidence nullifier there, which commits to the fulfilled terms.
+     * Each other nullifier is bound now; one bound to another intent reverts. Calling it again with the same proof
+     * changes nothing but emits the event again. `data` is ignored.
      * @param _verifyPaymentData The fulfilled intent and the fresh payment proof.
      * @return result Verified fields; the release amount is capped at the signed snapshot's intent amount.
      * @return settlementData Signed settlement data, returned uninterpreted.
