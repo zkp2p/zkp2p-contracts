@@ -19,7 +19,7 @@ export function dppv3BatchFilename(network: Dppv3Network, batch: Dppv3Batch, kin
 export function renderDppv3Batch(network: Dppv3Network, batch: Dppv3Batch, records: Dppv3Records,
   kind: GovernanceKind, createdAt: number): Upv5SafeBatch | Dppv3CallList {
   const pins = dppv3ReleasePins(network);
-  const calls = buildDppv3Calls(batch, pins, dppv3Addresses(pins, records).DisputeProtectionPolicyV3);
+  const calls = buildDppv3Calls(batch, pins, dppv3Addresses(pins, records));
   if (kind === GovernanceKind.Eoa) {
     return { version: 1, network, chainId: pins.chainId, batch, from: pins.governance,
       calls: calls.map((call, index) => ({ index, ...encodeDppv3Call(call), description: call.description })) };
@@ -36,7 +36,7 @@ export function renderDppv3Batch(network: Dppv3Network, batch: Dppv3Batch, recor
 export function decodeDppv3Batch(file: Upv5SafeBatch | Dppv3CallList, network: Dppv3Network, batch: Dppv3Batch,
   records: Dppv3Records) {
   const pins = dppv3ReleasePins(network);
-  const expected = buildDppv3Calls(batch, pins, dppv3Addresses(pins, records).DisputeProtectionPolicyV3);
+  const expected = buildDppv3Calls(batch, pins, dppv3Addresses(pins, records));
   const transactions = file.version === "1.0" ? file.transactions : file.calls;
   assert.equal(transactions.length, expected.length, "call count mismatch");
   return transactions.map((tx, index) => {

@@ -17,7 +17,7 @@ const ROOT = resolve(__dirname, "..");
 const ZERO = constants.AddressZero;
 const addr = (i) => utils.getAddress(utils.hexZeroPad(utils.hexlify(i), 20));
 const addresses = mapDppv3Names((name) => addr(DPPV3_NAMES.indexOf(name) + 1));
-const v3 = addresses.DisputeProtectionPolicyV3;
+const v3 = addresses.DisputeProtectionPolicyV3, paymentVerifier = addresses.PaymentVerifier;
 const pins = dppv3ReleasePins("base_staging");
 const block = pins.controllerCheckpointBlock + 10;
 const artifacts = mapDppv3Names((name) => loadDppv3Artifact(ROOT, name));
@@ -58,31 +58,41 @@ function predecessors(phase = Dppv3Phase.Authorised) {
     v2DisputeRegistry: pins.disputeNullifierRegistry, v2OrchestratorRegistry: pins.orchestratorRegistry,
     v2DisputeVerifier: pins.disputeVerifierV2, v2VerifierOwner: pins.governance, disputeRegistryOwner: pins.governance,
     upv5NullifierRegistry: pins.nullifierRegistryV3, upv5AttestationVerifier: pins.multiAttestationVerifier, upv5Methods: [...upv5Methods],
-    paymentWriters: [pins.unifiedPaymentVerifierV5], liveWitnesses: [pins.enclaveSigner],
-    ...expectedDppv3Authorities(phase, pins, v3) };
+    liveWitnesses: [pins.enclaveSigner], ...expectedDppv3Authorities(phase, pins, addresses) };
 }
 
 test("exact phases, including retained staging controllers and historical writer order", () => {
   for (const phase of Object.values(Dppv3Phase)) {
     const s = predecessors(phase);
     s.controllers.reverse();
-    assert.equal(classifyDppv3Phase(s, pins, v3), phase);
+    assert.equal(classifyDppv3Phase(s, pins, addresses), phase);
+    assert.deepEqual(s.paymentWriters, [pins.unifiedPaymentVerifierV5, ...(phase === "untouched" ? [] : [paymentVerifier])]);
     assert.deepEqual(s.disputeWriters, [...pins.retainedDisputeWriters, pins.disputeProtectionPolicyV2, ...(phase === "untouched" ? [] : [v3])]);
     assert.equal(s.settlementPolicy, phase === "mounted" ? v3 : pins.disputeProtectionPolicyV2);
     assert.deepEqual(new Set(s.controllers), new Set([pins.disputeProtectionPolicyV2, ...pins.retainedControllers, ...(phase === "untouched" ? [] : [v3])]));
   }
   assert.equal(classifyDppv3Phase(predecessors("untouched"), pins, null), "untouched");
   assert.throws(() => expectedDppv3Authorities("mounted", pins, null));
-  assert.throws(() => expectedDppv3Authorities("partial", pins, v3));
-  for (const invalid of [ZERO, pins.disputeProtectionPolicyV2, pins.stakeToken, pins.retainedDisputeWriters[0]]) {
-    assert.throws(() => buildDppv3Calls("mount", pins, invalid));
+  assert.throws(() => expectedDppv3Authorities("partial", pins, addresses));
+  for (const invalid of [ZERO, pins.disputeProtectionPolicyV2, pins.stakeToken, pins.retainedDisputeWriters[0], pins.unifiedPaymentVerifierV5]) {
+    for (const name of ["DisputeProtectionPolicyV3", "PaymentVerifier"]) {
+      assert.throws(() => buildDppv3Calls("mount", pins, { ...addresses, [name]: invalid }));
+      assert.throws(() => expectedDppv3Authorities("authorised", pins, { ...addresses, [name]: invalid }));
+    }
   }
-  for (const change of [(s) => s.controllers.pop(), (s) => s.controllers.shift(), (s) => s.controllers.push(addr(80)),
-    (s) => s.disputeWriters.pop(), (s) => s.disputeWriters.reverse(), (s) => s.disputeWriters.push(addr(80)),
-    (s) => { s.settlementPolicy = addr(80); }]) {
-    const s = predecessors(); change(s);
-    assert.equal(classifyDppv3Phase(s, pins, v3), null);
+  assert.throws(() => buildDppv3Calls("authorise", pins, { ...addresses, PaymentVerifier: v3 }), /Duplicate/);
+  for (const phase of ["authorised", "mounted"]) {
+    for (const change of [(s) => s.controllers.pop(), (s) => s.controllers.shift(), (s) => s.controllers.push(addr(80)),
+      (s) => s.disputeWriters.pop(), (s) => s.disputeWriters.reverse(), (s) => s.disputeWriters.push(addr(80)),
+      (s) => s.paymentWriters.pop(), (s) => s.paymentWriters.reverse(), (s) => s.paymentWriters.push(addr(80)),
+      (s) => { s.paymentWriters = [paymentVerifier]; }, (s) => { s.settlementPolicy = addr(80); }]) {
+      const s = predecessors(phase); change(s);
+      assert.equal(classifyDppv3Phase(s, pins, addresses), null);
+    }
   }
+  const extra = predecessors("untouched");
+  extra.paymentWriters.push(paymentVerifier);
+  assert.equal(classifyDppv3Phase(extra, pins, null), null);
 });
 
 function expectFailures(checks, names) {
@@ -90,7 +100,7 @@ function expectFailures(checks, names) {
 }
 
 test("every predecessor invariant fails independently", () => {
-  const run = (s) => evaluateDppv3Predecessors(s, pins, "authorised", v3);
+  const run = (s) => evaluateDppv3Predecessors(s, pins, "authorised", addresses);
   const fields = {
     o4Owner: "OrchestratorV4 owner", vaultOwner: "StakeVaultV2 owner", v2Owner: "DisputeProtectionPolicyV2 owner",
     v2VerifierOwner: "DisputeVerifierV2 owner", disputeRegistryOwner: "DisputeNullifierRegistry owner",
@@ -100,8 +110,8 @@ test("every predecessor invariant fails independently", () => {
     v2DisputeVerifier: "DisputeProtectionPolicyV2 disputeVerifier", stakeToken: "StakeVaultV2 stakeToken",
     upv5NullifierRegistry: "UnifiedPaymentVerifierV5 nullifierRegistry",
     upv5AttestationVerifier: "UnifiedPaymentVerifierV5 attestationVerifier", upv5Methods: "UnifiedPaymentVerifierV5 payment methods",
-    paymentWriters: "NullifierRegistryV3 writers",
     liveWitnesses: "Live enclave witness", controllers: "StakeVaultV2 controllers", disputeWriters: "DisputeNullifierRegistry writers",
+    paymentWriters: "NullifierRegistryV3 writers",
     settlementPolicy: "OrchestratorV4 settlementPolicy",
   };
   expectFailures(run(predecessors()), []);
@@ -197,12 +207,15 @@ test("batches encode exact transitions, targets, selectors and argument order", 
   const encode = (signature, args) => new utils.Interface(["function " + signature]).encodeFunctionData(signature, args);
   const controller = (enabled) => [pins.stakeVaultV2, encode("setController(address,bool)", [v3, enabled])];
   const writer = (fn) => [pins.disputeNullifierRegistry, encode(fn + "(address)", [v3])];
+  const paymentWriter = (fn) => [pins.nullifierRegistryV3, encode(fn + "(address)", [paymentVerifier])];
   const select = (policy) => [pins.orchestratorV4, encode("setSettlementPolicy(address)", [policy])];
-  for (const [batch, from, to, expected] of [["authorise","untouched","authorised",[controller(true), writer("addWritePermission")]],
+  for (const [batch, from, to, expected] of [["authorise","untouched","authorised",
+    [controller(true), writer("addWritePermission"), paymentWriter("addWritePermission")]],
     ["mount","authorised","mounted",[select(v3)]], ["unmount","mounted","authorised",[select(pins.disputeProtectionPolicyV2)]],
-    ["deauthorise","authorised","untouched",[writer("removeWritePermission"), controller(false)]]]) {
+    ["deauthorise","authorised","untouched",
+    [paymentWriter("removeWritePermission"), writer("removeWritePermission"), controller(false)]]]) {
     assert.deepEqual(DPPV3_BATCHES[batch], { from, to });
-    assert.deepEqual(buildDppv3Calls(batch, pins, v3).map(encodeDppv3Call), expected.map(([to, data]) => ({ to, data, value: "0" })));
+    assert.deepEqual(buildDppv3Calls(batch, pins, addresses).map(encodeDppv3Call), expected.map(([to, data]) => ({ to, data, value: "0" })));
     const hash = hashDppv3Batch("base", batch, records, 17);
     assert.equal(hash.transaction.operation, expected.length === 1 ? 0 : 1);
     assert.equal(hash.transaction.nonce, 17);
@@ -222,7 +235,7 @@ test("both governance files reject target, selector, value, trailing bytes, orde
       const file = renderDppv3Batch("base_staging", batch, records, kind, 42);
       assert.equal(dppv3BatchFilename("base_staging", batch, kind), "base_staging_dppv3_" + batch + (kind === GovernanceKind.Safe ? ".json" : ".calls.json"));
       const rows = assertDppv3Batch(file, "base_staging", batch, records, kind);
-      assert.deepEqual(rows.map((row) => row.function), buildDppv3Calls(batch, pins, v3).map((c) => c.signature));
+      assert.deepEqual(rows.map((row) => row.function), buildDppv3Calls(batch, pins, addresses).map((c) => c.signature));
       for (const change of [(tx) => { tx[0].to = addr(91); }, (tx) => { tx[0].data += "00"; }, (tx) => { tx[0].value = "1"; },
         (tx) => { tx[0].data = "0xffffffff"; }, (tx) => { tx[0].data = tx[0].data.slice(0, 10) + "0".repeat(64); }, (tx) => tx.pop(),
         (tx) => { tx[0].extra = true; }, ...(rows.length > 1 ? [(tx) => tx.reverse()] : [])]) {

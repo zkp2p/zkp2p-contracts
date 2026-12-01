@@ -14,7 +14,8 @@ export enum Dppv3DeploymentName {
 export enum Dppv3Phase { Untouched = "untouched", Authorised = "authorised", Mounted = "mounted" }
 export enum Dppv3Batch { Authorise = "authorise", Mount = "mount", Unmount = "unmount", Deauthorise = "deauthorise" }
 export enum Dppv3Target {
-  StakeVaultV2 = "StakeVaultV2", DisputeNullifierRegistry = "DisputeNullifierRegistry", OrchestratorV4 = "OrchestratorV4",
+  StakeVaultV2 = "StakeVaultV2", DisputeNullifierRegistry = "DisputeNullifierRegistry", NullifierRegistryV3 = "NullifierRegistryV3",
+  OrchestratorV4 = "OrchestratorV4",
 }
 export enum Dppv3Function {
   SetController = "setController(address,bool)", AddWriter = "addWritePermission(address)",
@@ -129,6 +130,9 @@ export function upv5NullifierWriters(writers: readonly string[], upv5: string, p
 }
 
 export type Dppv3Addresses = Record<Dppv3DeploymentName, string>;
+/** The two lane 50 contracts the governance batches grant authority to. */
+export type Dppv3Grantees = Pick<Dppv3Addresses, Dppv3DeploymentName.DisputeProtectionPolicyV3 | Dppv3DeploymentName.PaymentVerifier>;
+const granteeAddresses = (grantees: Dppv3Grantees) => [grantees.DisputeProtectionPolicyV3, grantees.PaymentVerifier];
 
 export function dppv3Addresses(pins: Dppv3ReleasePins, records: Dppv3Records): Dppv3Addresses {
   const addresses = mapDppv3Names((name) => records[name].address);
@@ -161,19 +165,22 @@ export function matchesDppv3Args(actual: unknown, expected: unknown): boolean {
   return typeof expected === "string" && typeof actual === "string" && lower(actual) === lower(expected);
 }
 
-export function expectedDppv3Authorities(phase: Dppv3Phase, pins: Dppv3ReleasePins, v3: string | null) {
+export function expectedDppv3Authorities(phase: Dppv3Phase, pins: Dppv3ReleasePins, grantees: Dppv3Grantees | null) {
   parseDppv3Phase(phase);
-  assertDppv3Addresses(pins, v3 === null ? [] : [v3]);
+  assertDppv3Addresses(pins, grantees === null ? [] : granteeAddresses(grantees));
   const controllers = [pins.disputeProtectionPolicyV2, ...pins.retainedControllers];
   const disputeWriters = [...pins.retainedDisputeWriters, pins.disputeProtectionPolicyV2];
+  const paymentWriters = [pins.unifiedPaymentVerifierV5];
   let settlementPolicy = pins.disputeProtectionPolicyV2;
   if (phase !== Dppv3Phase.Untouched) {
-    if (!v3) throw new Error(`${phase} requires a V3 address`);
+    if (!grantees) throw new Error(`${phase} requires the V3 and PaymentVerifier addresses`);
+    const v3 = grantees.DisputeProtectionPolicyV3;
     controllers.push(v3);
     disputeWriters.push(v3);
+    paymentWriters.push(grantees.PaymentVerifier);
     if (phase === Dppv3Phase.Mounted) settlementPolicy = v3;
   }
-  return { controllers, disputeWriters, settlementPolicy };
+  return { controllers, disputeWriters, paymentWriters, settlementPolicy };
 }
 
 export const DPPV3_BATCHES = {
@@ -190,20 +197,23 @@ export interface Dppv3Call {
 export const DPPV3_INTERFACES = {
   StakeVaultV2: new utils.Interface([`function ${Dppv3Function.SetController}`]),
   DisputeNullifierRegistry: new utils.Interface([`function ${Dppv3Function.AddWriter}`, `function ${Dppv3Function.RemoveWriter}`]),
+  NullifierRegistryV3: new utils.Interface([`function ${Dppv3Function.AddWriter}`, `function ${Dppv3Function.RemoveWriter}`]),
   OrchestratorV4: new utils.Interface([`function ${Dppv3Function.SetSettlementPolicy}`]),
 };
 
-export function buildDppv3Calls(batch: Dppv3Batch, pins: Dppv3ReleasePins, v3: string): Dppv3Call[] {
+export function buildDppv3Calls(batch: Dppv3Batch, pins: Dppv3ReleasePins, grantees: Dppv3Grantees): Dppv3Call[] {
   parseDppv3Batch(batch);
-  assertDppv3Addresses(pins, [v3]);
+  assertDppv3Addresses(pins, granteeAddresses(grantees));
+  const { DisputeProtectionPolicyV3: v3, PaymentVerifier: paymentVerifier } = grantees;
   const targets = pinnedContracts(pins);
   const call = (target: Dppv3Target, signature: Dppv3Function, ...args: Array<string | boolean>): Dppv3Call =>
     ({ to: targets[target], target, signature, args, description: `${target}.${signature.split("(")[0]}(${args.join(", ")})` });
   const grant = batch === Dppv3Batch.Authorise;
   if (grant || batch === Dppv3Batch.Deauthorise) {
-    const controller = call(Dppv3Target.StakeVaultV2, Dppv3Function.SetController, v3, grant);
-    const writer = call(Dppv3Target.DisputeNullifierRegistry, grant ? Dppv3Function.AddWriter : Dppv3Function.RemoveWriter, v3);
-    return grant ? [controller, writer] : [writer, controller];
+    const writer = grant ? Dppv3Function.AddWriter : Dppv3Function.RemoveWriter;
+    const calls = [call(Dppv3Target.StakeVaultV2, Dppv3Function.SetController, v3, grant),
+      call(Dppv3Target.DisputeNullifierRegistry, writer, v3), call(Dppv3Target.NullifierRegistryV3, writer, paymentVerifier)];
+    return grant ? calls : calls.reverse();
   }
   return [call(Dppv3Target.OrchestratorV4, Dppv3Function.SetSettlementPolicy,
     batch === Dppv3Batch.Mount ? v3 : pins.disputeProtectionPolicyV2)];

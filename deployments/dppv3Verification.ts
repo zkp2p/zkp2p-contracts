@@ -4,7 +4,7 @@ import { Contract, constants, providers, utils } from "ethers";
 import type { Artifact, BuildInfo, DebugFile } from "hardhat/types";
 import { zeroImmutableValues } from "./canonicalDeployment";
 import {
-  DPPV3_ARTIFACTS, DPPV3_NAMES, Dppv3DeploymentName, Dppv3Phase, Dppv3Records, Dppv3ReleasePins,
+  DPPV3_ARTIFACTS, DPPV3_NAMES, Dppv3DeploymentName, Dppv3Grantees, Dppv3Phase, Dppv3Records, Dppv3ReleasePins,
   dppv3Addresses, expectedDppv3Args, expectedDppv3Authorities, mapDppv3Names, matchesDppv3Args,
 } from "./dppv3Release";
 import { lower, sameAddress } from "./upv5Cutover";
@@ -168,19 +168,21 @@ function addressesCheck(name: string, actual: string[], expected: string[], orde
     `[${actual.join(", ")}] (expected [${expected.join(", ")}])`);
 }
 
-function authorityChecks(snapshot: Dppv3Predecessors, pins: Dppv3ReleasePins, phase: Dppv3Phase, v3: string | null) {
-  const expected = expectedDppv3Authorities(phase, pins, v3);
+function authorityChecks(snapshot: Dppv3Predecessors, pins: Dppv3ReleasePins, phase: Dppv3Phase, grantees: Dppv3Grantees | null) {
+  const expected = expectedDppv3Authorities(phase, pins, grantees);
   return [addressesCheck("StakeVaultV2 controllers", snapshot.controllers, expected.controllers, false),
     addressesCheck("DisputeNullifierRegistry writers", snapshot.disputeWriters, expected.disputeWriters),
+    addressesCheck("NullifierRegistryV3 writers", snapshot.paymentWriters, expected.paymentWriters),
     addressCheck("OrchestratorV4 settlementPolicy", snapshot.settlementPolicy, expected.settlementPolicy)];
 }
 
-export function classifyDppv3Phase(snapshot: Dppv3Predecessors, pins: Dppv3ReleasePins, v3: string | null) {
-  const phases = v3 === null ? [Dppv3Phase.Untouched] : Object.values(Dppv3Phase);
-  return phases.find((phase) => authorityChecks(snapshot, pins, phase, v3).every((result) => result.ok)) ?? null;
+export function classifyDppv3Phase(snapshot: Dppv3Predecessors, pins: Dppv3ReleasePins, grantees: Dppv3Grantees | null) {
+  const phases = grantees === null ? [Dppv3Phase.Untouched] : Object.values(Dppv3Phase);
+  return phases.find((phase) => authorityChecks(snapshot, pins, phase, grantees).every((result) => result.ok)) ?? null;
 }
 
-export function evaluateDppv3Predecessors(s: Dppv3Predecessors, pins: Dppv3ReleasePins, phase: Dppv3Phase, v3: string | null) {
+export function evaluateDppv3Predecessors(s: Dppv3Predecessors, pins: Dppv3ReleasePins, phase: Dppv3Phase,
+  grantees: Dppv3Grantees | null) {
   return [
     addressCheck("OrchestratorV4 owner", s.o4Owner, pins.governance), addressCheck("StakeVaultV2 owner", s.vaultOwner, pins.governance),
     addressCheck("DisputeProtectionPolicyV2 owner", s.v2Owner, pins.governance),
@@ -197,9 +199,8 @@ export function evaluateDppv3Predecessors(s: Dppv3Predecessors, pins: Dppv3Relea
     addressCheck("UnifiedPaymentVerifierV5 nullifierRegistry", s.upv5NullifierRegistry, pins.nullifierRegistryV3),
     addressCheck("UnifiedPaymentVerifierV5 attestationVerifier", s.upv5AttestationVerifier, pins.multiAttestationVerifier),
     check("UnifiedPaymentVerifierV5 payment methods", s.upv5Methods.length > 0, `${s.upv5Methods.length} methods`),
-    addressesCheck("NullifierRegistryV3 writers", s.paymentWriters, [pins.unifiedPaymentVerifierV5]),
     check("Live enclave witness", s.liveWitnesses.some((w) => sameAddress(w, pins.enclaveSigner)), s.liveWitnesses.join(", ")),
-    ...authorityChecks(s, pins, phase, v3),
+    ...authorityChecks(s, pins, phase, grantees),
   ];
 }
 
@@ -349,7 +350,7 @@ export function requireDppv3Checks(checks: Dppv3Check[]): void {
 export async function verifyDppv3(provider: providers.Provider, pins: Dppv3ReleasePins, records: Dppv3Records,
   artifacts: Dppv3Artifacts, phase: Dppv3Phase, block: number, fromDeployment = false) {
   const snapshot = await readDppv3Snapshot(provider, pins, records, artifacts, block, fromDeployment);
-  const checks = [...evaluateDppv3Predecessors(snapshot, pins, phase, records.DisputeProtectionPolicyV3.address),
+  const checks = [...evaluateDppv3Predecessors(snapshot, pins, phase, dppv3Addresses(pins, records)),
     ...evaluateDppv3Stack(snapshot, pins, records, artifacts)];
   return { checks, block, governance: await resolveGovernance(provider, snapshot.o4Owner, block) };
 }

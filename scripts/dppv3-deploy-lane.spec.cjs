@@ -209,7 +209,8 @@ test("predecessor failures are listed and send nothing", async (t) => {
   f.authorise();
   f.at(f.pins.orchestratorV4).paused = true;
   f.at(f.pins.disputeNullifierRegistry).getWriters.reverse();
-  await assert.rejects(f.run(), /FAIL OrchestratorV4 unpaused[\s\S]*FAIL DisputeNullifierRegistry writers/);
+  f.at(f.pins.nullifierRegistryV3).getWriters.push(addr(80));
+  await assert.rejects(f.run(), /FAIL OrchestratorV4 unpaused[\s\S]*FAIL DisputeNullifierRegistry writers\b[\s\S]*FAIL NullifierRegistryV3 writers/);
   assert.deepEqual(f.state.deploys, []);
   assert.deepEqual(f.state.sent, []);
 });
@@ -315,6 +316,9 @@ test("CLI plans before deployment, verifies code before getters, and refuses uns
   f.at(f.pins.disputeNullifierRegistry).getWriters.push(addr(4));
   await assert.rejects(f.cli("plan"), /unrecognised/);
   f.at(f.pins.disputeNullifierRegistry).getWriters.pop();
+  f.at(f.pins.nullifierRegistryV3).getWriters.push(addr(3));
+  await assert.rejects(f.cli("plan"), /unrecognised/);
+  f.at(f.pins.nullifierRegistryV3).getWriters.pop();
   f.at(addr(2)).code = "0xff";
   f.state.badGetter = addr(2);
   await assert.rejects(f.cli("verify", "--phase", "untouched"), /FAIL DisputeVerifierV2ForDppV3 runtime bytecode/);
@@ -339,7 +343,7 @@ for (const safe of [false, true]) {
     await build("authorise");
     const original = readFileSync(filename("authorise"), "utf8");
     const file = JSON.parse(original), calls = file.transactions ?? file.calls;
-    assert.equal(calls.length, 2);
+    assert.deepEqual(calls.map((call) => call.to), [f.pins.stakeVaultV2, f.pins.disputeNullifierRegistry, f.pins.nullifierRegistryV3]);
     if (safe) {
       assert.equal(file.meta.createdFromSafeAddress, f.pins.governance);
       assert.equal(file.createdAt, 100);
@@ -364,6 +368,8 @@ for (const safe of [false, true]) {
     f.logs.push({ address: f.pins.stakeVaultV2, blockNumber: f.state.block, logIndex: 0,
       ...vault.iface.encodeEventLog("ControllerUpdated", [addr(4), true]) });
     f.at(f.pins.disputeNullifierRegistry).getWriters.push(addr(4));
+    await assert.rejects(build("mount"), /FAIL NullifierRegistryV3 writers/);
+    f.at(f.pins.nullifierRegistryV3).getWriters.push(addr(3));
     await build("mount");
     const mountFile = JSON.parse(readFileSync(filename("mount"), "utf8"));
     const [mount] = mountFile.transactions ?? mountFile.calls;

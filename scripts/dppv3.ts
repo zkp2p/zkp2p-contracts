@@ -8,7 +8,7 @@ import {
 } from "../deployments/dppv3Batch";
 import {
   DPPV3_ARTIFACTS, DPPV3_BATCHES, DPPV3_NAMES, Dppv3Batch, Dppv3DeploymentName, Dppv3Network, Dppv3Phase, Dppv3Records,
-  assertPinnedRecords, buildDppv3Calls, dppv3ReleasePins, encodeDppv3Call, expectedDppv3Args, mapDppv3Names,
+  assertPinnedRecords, buildDppv3Calls, dppv3Addresses, dppv3ReleasePins, encodeDppv3Call, expectedDppv3Args, mapDppv3Names,
   parseDppv3Batch, parseDppv3Network, parseDppv3Phase, readDppv3Records,
 } from "../deployments/dppv3Release";
 import {
@@ -65,7 +65,7 @@ export async function assertNoOpenDppv3Protections(provider: providers.Provider,
 
 export function hashDppv3Batch(network: Dppv3Network, batch: Dppv3Batch, records: Dppv3Records, nonce: number) {
   const pins = dppv3ReleasePins(network);
-  const calls = buildDppv3Calls(batch, pins, records.DisputeProtectionPolicyV3.address)
+  const calls = buildDppv3Calls(batch, pins, dppv3Addresses(pins, records))
     .map((call) => ({ ...encodeDppv3Call(call), operation: 0 }));
   const multi = buildSafeTransaction(calls, nonce);
   const transaction = calls.length === 1 ? { ...multi, ...calls[0] } : multi;
@@ -97,16 +97,16 @@ export async function runDppv3(args: ReturnType<typeof parseDppv3Cli>, provider:
     const artifacts = loadArtifacts();
     const snapshot = await readDppv3Snapshot(provider, pins, records, artifacts, block, fromDeployment);
     const governance = await resolveGovernance(provider, snapshot.o4Owner, block);
-    const v3 = records.DisputeProtectionPolicyV3.address;
-    const phase = classifyDppv3Phase(snapshot, pins, v3);
+    const grantees = dppv3Addresses(pins, records);
+    const phase = classifyDppv3Phase(snapshot, pins, grantees);
     console.log(`block=${block} phase=${phase ?? "unrecognised"} governance=${JSON.stringify(governance)}`);
-    const checks = [...evaluateDppv3Predecessors(snapshot, pins, phase ?? Dppv3Phase.Untouched, v3),
+    const checks = [...evaluateDppv3Predecessors(snapshot, pins, phase ?? Dppv3Phase.Untouched, grantees),
       ...evaluateDppv3Stack(snapshot, pins, records, artifacts)];
     console.log(formatDppv3Checks(checks));
     if (!phase) throw new Error("unrecognised DPPV3 phase");
     requireDppv3Checks(checks);
     const next = { untouched: Dppv3Batch.Authorise, authorised: Dppv3Batch.Mount, mounted: Dppv3Batch.Unmount }[phase];
-    console.log(`${next}:\n${buildDppv3Calls(next, pins, v3).map((call) => call.description).join("\n")}`);
+    console.log(`${next}:\n${buildDppv3Calls(next, pins, grantees).map((call) => call.description).join("\n")}`);
     return;
   }
   if (!records) throw new Error("DPPV3 records missing; deploy lane 50 first");
