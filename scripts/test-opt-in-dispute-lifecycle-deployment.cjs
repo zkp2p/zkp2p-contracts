@@ -536,6 +536,18 @@ test("immutable lane manifest pins the exact deployed sources", () => {
       retired: false,
       tags: ["44_deploy_fx_rate_feeds", "FxRateFeeds"],
     },
+    "49_deploy_unified_payment_verifier_v5_stack.ts": {
+      deployedSourceSha: "55acc864a0f70bcce6b2e2c1511bcce2d5b3927e",
+      sha256:
+        "d21456525b6f46f78556af21b87d22b01af20f468a19ec82ac68a24b82211f04",
+      activeSource:
+        "deployments/activeDeploymentLanes/49_deploy_unified_payment_verifier_v5_stack.ts",
+      retired: false,
+      tags: [
+        "49_deploy_unified_payment_verifier_v5_stack",
+        "UnifiedPaymentVerifierV5Stack",
+      ],
+    },
   });
 });
 
