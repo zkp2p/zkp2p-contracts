@@ -117,20 +117,25 @@ async function rehearse(network) {
       const tx = await provider.getTransaction(records[name].transactionHash);
       assert.deepEqual([tx.from, tx.nonce, tx.to], [pins.deployer, initialNonce + i, null]);
     }
-    assert.equal(await nonce(), initialNonce + 4 + Number(safe));
-    if (safe) {
-      const last = await provider.getBlockWithTransactions(await head());
-      const [handover] = last.transactions;
-      assert.deepEqual([handover.from, handover.to, handover.data], [pins.deployer, records.EnclaveAttestationVerifier.address,
-        new utils.Interface(artifacts.EnclaveAttestationVerifier.abi).encodeFunctionData("transferOwnership", [pins.governance])]);
+    const encodeFor = (name, fn, args) => new utils.Interface(artifacts[name].abi).encodeFunctionData(fn, args);
+    assert.ok(before.upv5Methods.length > 0);
+    const configured = [...before.upv5Methods.map((method) => ["PaymentVerifier", "addPaymentMethod", method]),
+      ...(safe ? ["EnclaveAttestationVerifier", "PaymentVerifier"].map((name) => [name, "transferOwnership", pins.governance]) : [])];
+    const sent = [];
+    for (let at = records.DisputeProtectionPolicyV3.receipt.blockNumber + 1; at <= await head(); at++) {
+      for (const tx of (await provider.getBlockWithTransactions(at)).transactions) {
+        if (tx.from === pins.deployer) sent.push([tx.nonce, tx.to, tx.data]);
+      }
     }
+    assert.deepEqual(sent, configured.map(([name, fn, arg], i) => [initialNonce + 4 + i, records[name].address, encodeFor(name, fn, [arg])]));
+    assert.equal(await nonce(), initialNonce + 4 + configured.length);
     const after = await readDppv3Predecessors(provider, pins, await head());
     for (const key of ["settlementPolicy", "controllers", "disputeWriters", "paymentWriters"]) assert.deepEqual(after[key], before[key]);
     deploy(true);
-    assert.equal(await nonce(), initialNonce + 4 + Number(safe));
+    assert.equal(await nonce(), initialNonce + 4 + configured.length);
     phase("untouched");
     assert.match(phase("authorised", 1), /FAIL StakeVaultV2 controllers/);
-    log("Flag gate, four creations, governance, unchanged authorities and idempotent rerun passed");
+    log(`Flag gate, four creations, ${before.upv5Methods.length} UPV5 methods on PaymentVerifier, governance, unchanged authorities and idempotent rerun passed`);
     const owner = safe ? await impersonate(pins.governance) : provider.getSigner(pins.governance);
     const stack = mapDppv3Names((name) => new Contract(records[name].address, artifacts[name].abi, owner));
     const fromArtifact = (path, address) => {
@@ -140,9 +145,10 @@ async function rehearse(network) {
     const o4 = fromArtifact("contracts/OrchestratorV4", pins.orchestratorV4);
     const vault = fromArtifact("contracts/StakeVaultV2", pins.stakeVaultV2);
     const registry = fromArtifact("contracts/registries/NullifierRegistry", pins.disputeNullifierRegistry);
+    const nrv3 = fromArtifact("contracts/registries/NullifierRegistryV3", pins.nullifierRegistryV3);
     const v2 = fromArtifact("contracts/hooks/DisputeProtectionPolicyV2", pins.disputeProtectionPolicyV2);
     const { EnclaveAttestationVerifier: enclave, DisputeProtectionPolicyV3: v3,
-      DisputeVerifierV2ForDppV3: disputeVerifier, ReceiptVerifier: receiptVerifier } = stack;
+      DisputeVerifierV2ForDppV3: disputeVerifier, PaymentVerifier: paymentVerifier } = stack;
     const zero = constants.AddressZero, stranger = Wallet.createRandom().address;
     const mined = async (pending) => {
       const tx = await pending;
@@ -169,6 +175,7 @@ async function rehearse(network) {
       await failures(required, names);
     });
     const witnesses = "EnclaveAttestationVerifier witnesses", controllers = "StakeVaultV2 controllers", writers = "DisputeNullifierRegistry writers";
+    const paymentWriters = "NullifierRegistryV3 writers", distinct = "PaymentVerifier distinct attestation verifiers";
     await isolated(async () => {
       await mined(enclave.transferOwnership(stranger));
       await failures("untouched", ["EnclaveAttestationVerifier owner"]);
@@ -176,7 +183,10 @@ async function rehearse(network) {
       assert.equal(fs.existsSync(batches), false);
     });
     for (const [name, contract] of Object.entries({ ...stack, StakeVaultV2: vault, DisputeProtectionPolicyV2: v2 })) {
-      if (contract !== enclave) await corrupt([name + " pendingOwner"], () => contract.transferOwnership(stranger));
+      // PaymentVerifier, like EnclaveAttestationVerifier, is single-step Ownable: the transfer completes at once.
+      if (contract !== enclave) {
+        await corrupt([name + (contract === paymentVerifier ? " owner" : " pendingOwner")], () => contract.transferOwnership(stranger));
+      }
     }
     await corrupt([witnesses], () => enclave.addWitness(stranger));
     await isolated(async () => {
@@ -189,10 +199,16 @@ async function rehearse(network) {
       await mined(enclave.setRequiredSignatures(2));
       await failures("untouched", [witnesses, "EnclaveAttestationVerifier threshold"]);
     });
-    for (const addr of [pins.disputeVerifierV2, receiptVerifier.address]) {
+    for (const addr of [pins.disputeVerifierV2, paymentVerifier.address]) {
       await corrupt(["V3 disputeVerifier", "Distinct live verifiers"], () => v3.setDisputeVerifier(addr));
     }
-    await corrupt(["V3 receiptVerifier"], () => v3.setReceiptVerifier(enclave.address));
+    await corrupt(["V3 paymentVerifier"], () => v3.setPaymentVerifier(enclave.address));
+    await corrupt(["PaymentVerifier attestationVerifier", distinct], () => paymentVerifier.setAttestationVerifier(enclave.address));
+    await corrupt(["PaymentVerifier heldAttestationVerifier", distinct],
+      () => paymentVerifier.setHeldAttestationVerifier(pins.multiAttestationVerifier));
+    await corrupt(["PaymentVerifier payment methods"], () => paymentVerifier.removePaymentMethod(before.upv5Methods[0]));
+    await corrupt(["PaymentVerifier payment methods"], () => paymentVerifier.addPaymentMethod(utils.id("not on UPV5")));
+    await corrupt([paymentWriters], () => nrv3.addWritePermission(stranger));
     await corrupt(["DisputeVerifierV2ForDppV3 attestationVerifier"], () => disputeVerifier.setAttestationVerifier(pins.multiAttestationVerifier));
     await corrupt([controllers], () => vault.setController(stranger, true));
     await corrupt([writers], () => registry.addWritePermission(stranger));
@@ -211,10 +227,10 @@ async function rehearse(network) {
     fs.mkdirSync(altered, { recursive: true });
     for (const name of DPPV3_NAMES) {
       const record = structuredClone(records[name]);
-      if (name === "ReceiptVerifier") record.args[0] = stranger;
+      if (name === "PaymentVerifier") record.args[0] = stranger;
       fs.writeFileSync(join(altered, name + ".json"), JSON.stringify(record));
     }
-    await failures("untouched", ["ReceiptVerifier record args"], readDppv3Records(join(tmp, "altered"), network));
+    await failures("untouched", ["PaymentVerifier record args"], readDppv3Records(join(tmp, "altered"), network));
     log("Owner, witnesses, verifier bindings, authorities, bytecode and record drift rejected");
 
     const batch = (kind) => {
@@ -223,33 +239,38 @@ async function rehearse(network) {
       const file = JSON.parse(fs.readFileSync(join(batches, network + "_dppv3_" + kind + (safe ? ".json" : ".calls.json"))));
       const calls = file.transactions ?? file.calls;
       const expected = {
-        authorise: [[vault, "setController", v3.address, true], [registry, "addWritePermission", v3.address]],
+        authorise: [[vault, "setController", v3.address, true], [registry, "addWritePermission", v3.address],
+          [nrv3, "addWritePermission", paymentVerifier.address]],
         mount: [[o4, "setSettlementPolicy", v3.address]], unmount: [[o4, "setSettlementPolicy", v2.address]],
-        deauthorise: [[registry, "removeWritePermission", v3.address], [vault, "setController", v3.address, false]],
+        deauthorise: [[nrv3, "removeWritePermission", paymentVerifier.address], [registry, "removeWritePermission", v3.address],
+          [vault, "setController", v3.address, false]],
       }[kind];
       assert.deepEqual(calls.map(({ to, data, value }) => [to, data, value]), expected.map(([contract, fn, ...args]) =>
         [contract.address, contract.interface.encodeFunctionData(fn, args), "0"]));
       return calls;
     };
     const execute = ({ to, data, value }) => mined(owner.sendTransaction({ to, data, value }));
-    const [controller, writer] = batch("authorise");
+    const [controller, writer, paymentWriter] = batch("authorise");
     if (safe) assert.match(JSON.parse(cli(["hash", "authorise", "0"])).safeTxHash, /^0x[0-9a-f]{64}$/);
     await execute(controller);
     assert.match(phase("untouched", 1), /FAIL StakeVaultV2 controllers/);
     assert.match(phase("authorised", 1), /FAIL DisputeNullifierRegistry writers/);
     await execute(writer);
+    assert.match(phase("authorised", 1), /FAIL NullifierRegistryV3 writers/);
+    await execute(paymentWriter);
     phase("authorised");
     assert.match(cli(["build", "authorise", "--out", batches], 1), /FAIL StakeVaultV2 controllers/);
     await corrupt([writers], () => registry.removeWritePermission(v3.address), "authorised");
     await corrupt([controllers], () => vault.setController(v3.address, false), "authorised");
+    await corrupt([paymentWriters], () => nrv3.removeWritePermission(paymentVerifier.address), "authorised");
     log("Authorise calls executed in order and partial authority rejected");
     const escrowAddress = JSON.parse(fs.readFileSync(join(target, "EscrowV2.json"))).address;
     const escrow = fromArtifact("contracts/EscrowV2", escrowAddress);
     const token = fromArtifact("@openzeppelin/contracts/token/ERC20/IERC20", pins.stakeToken);
     const mav = enclave.attach(pins.multiAttestationVerifier);
-    await rehearseHolds({ provider, pins, escrow, token, o4, v2, v3, vault, registry, enclave, mav,
-      disputeVerifier, receiptVerifier, rpc, impersonate, mined, failures, witnesses, batch, execute, phase, cli,
-      batches, originalWriters: before.disputeWriters, log });
+    await rehearseHolds({ provider, pins, escrow, token, o4, v2, v3, vault, registry, nrv3, enclave, mav,
+      disputeVerifier, paymentVerifier, rpc, impersonate, mined, failures, witnesses, batch, execute, phase, cli,
+      batches, originalWriters: before.disputeWriters, originalPaymentWriters: before.paymentWriters, log });
   } finally {
     if (anvil && anvil.pid) {
       anvil.kill("SIGTERM");
@@ -263,12 +284,13 @@ async function rehearse(network) {
 async function rehearseHolds(ctx) {
   const assert = require("node:assert/strict");
   const { BigNumber, constants, Wallet, utils } = require("ethers");
-  const { provider, pins, escrow, token, o4, v2, v3, vault, registry, enclave, mav, disputeVerifier, receiptVerifier,
-    rpc, impersonate, mined, failures, witnesses, batch, execute, phase, cli, batches, originalWriters, log } = ctx;
+  const { provider, pins, escrow, token, o4, v2, v3, vault, registry, nrv3, enclave, mav, disputeVerifier, paymentVerifier,
+    rpc, impersonate, mined, failures, witnesses, batch, execute, phase, cli, batches, originalWriters, originalPaymentWriters,
+    log } = ctx;
   const { AddressZero: zero, HashZero: empty } = constants;
   const encode = (types, values) => utils.defaultAbiCoder.encode(types, values);
   const method = utils.id("venmo"), usd = utils.id("USD"), share = utils.id("PEER_RELEASE_SHARE");
-  const payee = utils.id("rehearsal payee"), reason = utils.id("receipt pending");
+  const payee = utils.id("rehearsal payee"), reason = utils.id("weak day-0 evidence");
   const amount = BigNumber.from(40_000_000), rate = utils.parseEther("1"), window = 14 * 86400;
   const paymentWitness = Wallet.createRandom(), enclaveWitness = Wallet.createRandom();
   const originalWitnesses = await mav.witnesses();
@@ -325,26 +347,31 @@ async function rehearseHolds(ctx) {
     const intents = await o4.getAccountIntents(taker);
     assert.equal(intents.length, 1);
     const paymentId = utils.id(label);
-    return { hash: intents[0], recipient, taker, staked, paymentId,
-      nullifier: utils.solidityKeccak256(["bytes32", "bytes32"], [method, paymentId]) };
+    return { hash: intents[0], recipient, taker, staked, paymentId, nullifier: nullifierOf(paymentId) };
   };
   const sign = (wallet, name, verifyingContract, type, fields, value) => wallet._signTypedData(
     { name, version: "1", chainId: 8453, verifyingContract },
     { [type]: fields.map(([name, type]) => ({ name, type })) }, value);
-
-  const fulfil = async (hold, policy) => {
-    const { hash, recipient, taker, staked, paymentId, nullifier } = hold;
-    const intent = await o4.getIntent(hash);
-    const settlement = encode(["uint256", "bytes32"], [window, reason]);
+  const nullifierOf = (paymentId) => utils.solidityKeccak256(["bytes32", "bytes32"], [method, paymentId]);
+  /** A payment proof in UPV5's format, which PaymentVerifier shares; only the verifying contract differs. */
+  const paymentProof = async ({ hash, taker, signalTimestamp }, paymentId, settlementWindow, nullifiers, witness, verifyingContract) => {
     const data = encode(["tuple(bytes32,bytes32,uint256,bytes32,uint256,bytes32)",
       "tuple(bytes32,uint256,bytes32,bytes32,bytes32,uint256,uint256,uint256,bytes32,address)", "bytes", "bytes32[]"],
     [[method, payee, amount.div(10000), usd, (await clock()) * 1000, paymentId],
-      [hash, amount, method, usd, payee, rate, intent.timestamp, 0, empty, taker], settlement, [nullifier]]);
+      [hash, amount, method, usd, payee, rate, signalTimestamp, 0, empty, taker], encode(["uint256", "bytes32"], [settlementWindow, reason]),
+      nullifiers]);
     const dataHash = utils.keccak256(data);
-    const signature = await sign(paymentWitness, "UnifiedPaymentVerifier", pins.unifiedPaymentVerifierV5, "PaymentAttestation",
+    const signature = await sign(witness, "UnifiedPaymentVerifier", verifyingContract, "PaymentAttestation",
       [["intentHash", "bytes32"], ["releaseAmount", "uint256"], ["dataHash", "bytes32"]],
       { intentHash: hash, releaseAmount: amount, dataHash });
-    const proof = encode(["tuple(bytes32,uint256,bytes32,bytes[],bytes,bytes)"], [[hash, amount, dataHash, [signature], data, "0x"]]);
+    return { signature, proof: encode(["tuple(bytes32,uint256,bytes32,bytes[],bytes,bytes)"], [[hash, amount, dataHash, [signature], data, "0x"]]) };
+  };
+
+  const fulfil = async (hold, policy) => {
+    const { hash, recipient, taker, staked, paymentId, nullifier } = hold;
+    const signalTimestamp = (await o4.getIntent(hash)).timestamp;
+    const { proof } = await paymentProof({ ...hold, signalTimestamp }, paymentId, window, [nullifier], paymentWitness,
+      pins.unifiedPaymentVerifierV5);
     const receipt = await mined(o4.fulfillIntent([proof, hash, "0x"]));
     const net = receipt.events.find((e) => e.event === "IntentFulfilled").args.amount;
     assert.ok(net.eq(expectedNet));
@@ -361,7 +388,7 @@ async function rehearseHolds(ctx) {
       assert.ok(protection.releaseAmount.eq(amount));
       assert.equal(protection.holdReason, reason);
     }
-    return { ...hold, lock, net };
+    return { ...hold, signalTimestamp, lock, net };
   };
   const open = async (label, policy, staked) => fulfil(await signal(label, staked), policy);
   const dispute = async (hold, currency, verifier, witness) => {
@@ -373,12 +400,16 @@ async function rehearseHolds(ctx) {
       [["intentHash", "bytes32"], ["dataHash", "bytes32"]], fields);
     return { ...fields, signatures: [sig], data };
   };
-  const receiptProof = async (hold, releaseAt, witness) => {
-    const data = encode(["bytes32", "bytes32", "bytes32[]"], [method, reason, [hold.nullifier]]);
-    const fields = { intentHash: hold.hash, releaseAt, dataHash: utils.keccak256(data) };
-    const sig = await sign(witness, "ZKP2P ReceiptVerifier", receiptVerifier.address, "ReceiptConfirmation",
-      [["intentHash", "bytes32"], ["releaseAt", "uint64"], ["dataHash", "bytes32"]], fields);
-    return { ...fields, signatures: [sig], data };
+  /**
+   * A fresh proof of a fulfilled hold's payment: a new payment ID's nullifier, then the fulfilment's nullifier as the
+   * anchor PaymentVerifier requires last. Signed for PaymentVerifier by the enclave unless a test says otherwise.
+   */
+  const heldProof = async (hold, settlementWindow, { witness = enclaveWitness, verifyingContract = paymentVerifier.address,
+    anchorFirst = false } = {}) => {
+    const freshId = utils.id(hold.paymentId + "/fresh"), fresh = nullifierOf(freshId);
+    const nullifiers = anchorFirst ? [hold.nullifier, fresh] : [fresh, hold.nullifier];
+    const { signature, proof } = await paymentProof(hold, freshId, settlementWindow, nullifiers, witness, verifyingContract);
+    return { fresh, signature, entry: { intentHash: hold.hash, paymentProof: proof, data: "0x" } };
   };
   const badSignature = /Not enough valid witness signatures/;
   const assertClosed = async (policy, hash) => {
@@ -442,24 +473,35 @@ async function rehearseHolds(ctx) {
     await shareThenFull(await open("share-stake", v3, true));
     log("Quarter claims and same-ID full disputes resolved both deferred and staked holds");
 
-    const immediate = await open("receipt-now", v3);
-    const past = (await clock()) - 1;
-    const valid = await receiptProof(immediate, past, enclaveWitness);
-    await assert.rejects(v3.callStatic.confirmReceipts([await receiptProof(immediate, past, paymentWitness)]), badSignature);
+    const immediate = await open("held-now", v3);
+    const valid = await heldProof(immediate, 0);
+    for (const forged of [{ witness: paymentWitness }, { verifyingContract: pins.unifiedPaymentVerifierV5 }]) {
+      await assert.rejects(v3.callStatic.proveHeldPayments([(await heldProof(immediate, 0, forged)).entry]), badSignature);
+    }
+    await assert.rejects(v3.callStatic.proveHeldPayments([(await heldProof(immediate, 0, { anchorFirst: true })).entry]),
+      /UPV: Intent not fulfilled/);
     const invalidDispute = await dispute(immediate, usd, disputeVerifier.address, paymentWitness);
     await assert.rejects(v3.callStatic.submitDispute(invalidDispute), badSignature);
-    await assert.rejects(v3.callStatic.submitDispute({ ...invalidDispute, signatures: valid.signatures }), badSignature);
-    await assertPaid(immediate, () => v3.confirmReceipts([valid]));
-    const scheduled = await open("receipt-later", v3);
-    const future = (await clock()) + 3600;
-    const confirmation = await receiptProof(scheduled, future, enclaveWitness);
-    await mined(v3.confirmReceipts([confirmation]));
+    await assert.rejects(v3.callStatic.submitDispute({ ...invalidDispute, signatures: [valid.signature] }), badSignature);
+    await assertPaid(immediate, () => v3.proveHeldPayments([valid.entry]));
+    assert.equal(await nrv3.intentHashByNullifier(valid.fresh), immediate.hash);
+    const replay = await mined(v3.proveHeldPayments([valid.entry]));
+    assert.deepEqual(replay.events.filter((e) => e.event === "ProofSkipped").map((e) => [e.args.intentHash, e.args.reason]),
+      [[immediate.hash, 0]]);
+    const scheduled = await open("held-later", v3);
+    const unchanged = await mined(v3.proveHeldPayments([(await heldProof(scheduled, window)).entry]));
+    const proven = unchanged.events.find((e) => e.event === "HeldPaymentProven");
+    assert.ok(proven.args.dueAt.eq(scheduled.lock.maturesAt));
+    assert.ok((await v3.getProtection(scheduled.hash)).releaseAt.eq(0));
+    const sooner = await mined(v3.proveHeldPayments([(await heldProof(scheduled, 3600)).entry]));
+    const future = (await provider.getBlock(sooner.blockNumber)).timestamp + 3600;
     assert.ok((await v3.getProtection(scheduled.hash)).releaseAt.eq(future));
     await assert.rejects(v3.callStatic.release([scheduled.hash]), /NotMatured/);
     await travel(future);
     await assertPaid(scheduled, () => v3.release([scheduled.hash]));
     assert.ok(scheduled.lock.maturesAt.gt(await clock()));
-    log("Enclave-only receipts paid immediately and on schedule; signature replay rejected");
+    log("Enclave-signed held proofs released at once and on schedule; a full window changed nothing; " +
+      "other signers, domains, a misplaced anchor and dispute reuse rejected; a replay was skipped");
     stillOpen = await open("survives-unmount", v3);
   });
 
@@ -473,6 +515,7 @@ async function rehearseHolds(ctx) {
   await mined(o4.setSignalPolicy(originalSignalPolicy));
   phase("untouched");
   assert.deepEqual(await registry.getWriters(), originalWriters);
+  assert.deepEqual(await nrv3.getWriters(), originalPaymentWriters);
   log("Unmount restored V2 routing; deauthorise waited for the last V3 hold and restored writer order");
 
   await travel(Math.max(...[v2Stake, v2Release, afterUnmount].map((h) => h.lock.maturesAt.toNumber())));
