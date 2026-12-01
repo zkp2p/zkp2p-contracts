@@ -72,8 +72,8 @@ export const SOURCE_ABI_ARTIFACTS: Record<string, string> = {
     "contracts/unifiedVerifier/DisputeVerifierV2.sol/DisputeVerifierV2.json",
   DisputeProtectionPolicyV3:
     "contracts/hooks/DisputeProtectionPolicyV3.sol/DisputeProtectionPolicyV3.json",
-  ReceiptVerifier:
-    "contracts/unifiedVerifier/ReceiptVerifier.sol/ReceiptVerifier.json",
+  PaymentVerifier:
+    "contracts/unifiedVerifier/PaymentVerifier.sol/PaymentVerifier.json",
   OrchestratorV4: "contracts/OrchestratorV4.sol/OrchestratorV4.json",
   ProtocolViewerV4: "contracts/ProtocolViewerV4.sol/ProtocolViewerV4.json",
 };

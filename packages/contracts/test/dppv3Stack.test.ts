@@ -9,7 +9,7 @@ import { mapNetworkAddresses } from "../scripts/extractors/addresses";
 
 const sourceAbis = {
   DisputeProtectionPolicyV3: "contracts/hooks/DisputeProtectionPolicyV3.sol/DisputeProtectionPolicyV3.json",
-  ReceiptVerifier: "contracts/unifiedVerifier/ReceiptVerifier.sol/ReceiptVerifier.json",
+  PaymentVerifier: "contracts/unifiedVerifier/PaymentVerifier.sol/PaymentVerifier.json",
 };
 const verifier = fs.readFileSync(path.resolve(__dirname, "../scripts/verify-release.mjs"), "utf8");
 
@@ -18,7 +18,7 @@ function stackFixture({ contracts }: typeof base | typeof baseStaging) {
   return {
     EnclaveAttestationVerifier: contracts.MultiAttestationVerifier,
     DisputeVerifierV2ForDppV3: contracts.DisputeVerifierV2,
-    ReceiptVerifier: contracts.UnifiedPaymentVerifierV5,
+    PaymentVerifier: contracts.UnifiedPaymentVerifierV5,
     DisputeProtectionPolicyV3: contracts.DisputeProtectionPolicyV2,
   };
 }

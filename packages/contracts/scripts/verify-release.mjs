@@ -90,7 +90,7 @@ const sourceAbiArtifacts = {
   UnifiedPaymentVerifierV5: "artifacts/contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol/UnifiedPaymentVerifierV5.json",
   DisputeVerifierV2: "artifacts/contracts/unifiedVerifier/DisputeVerifierV2.sol/DisputeVerifierV2.json",
   DisputeProtectionPolicyV3: "artifacts/contracts/hooks/DisputeProtectionPolicyV3.sol/DisputeProtectionPolicyV3.json",
-  ReceiptVerifier: "artifacts/contracts/unifiedVerifier/ReceiptVerifier.sol/ReceiptVerifier.json",
+  PaymentVerifier: "artifacts/contracts/unifiedVerifier/PaymentVerifier.sol/PaymentVerifier.json",
   OrchestratorV4: "artifacts/contracts/OrchestratorV4.sol/OrchestratorV4.json",
   ProtocolViewerV4: "artifacts/contracts/ProtocolViewerV4.sol/ProtocolViewerV4.json",
   DisputeProtectionPolicyBypass: "deployments/base_staging/DisputeProtectionPolicyBypass.json",
