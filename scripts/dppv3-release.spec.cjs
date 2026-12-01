@@ -23,7 +23,8 @@ const block = pins.controllerCheckpointBlock + 10;
 const artifacts = mapDppv3Names((name) => loadDppv3Artifact(ROOT, name));
 const upv5Methods = ["venmo", "paypal"].map(utils.id);
 const records = mapDppv3Names((name) => ({ address: addresses[name], args: expectedDppv3Args(name, pins, addresses),
-  transactionHash: utils.id(name), receipt: { blockNumber: block - 1 } }));
+  transactionHash: utils.id(name), receipt: { blockNumber: block - 1 },
+  ...(name === "PaymentVerifier" ? { linkedData: { paymentMethods: [...upv5Methods] } } : {}) }));
 
 test("lane 50 pins match both networks' records and exact release inputs", () => {
   const deployer = "0x41123d6419C7b8e44157f6F3b0088442116641eC";
@@ -177,20 +178,21 @@ test("every stack check rejects a single corrupted observation", () => {
   const distinct = "PaymentVerifier distinct attestation verifiers";
   flip(["PaymentVerifier attestationVerifier", distinct], (s) => { s.bindings.payment.attestationVerifier = addresses.EnclaveAttestationVerifier; });
   flip(["PaymentVerifier heldAttestationVerifier", distinct], (s) => { s.bindings.payment.heldAttestationVerifier = pins.multiAttestationVerifier; });
-  for (const change of [(s) => s.bindings.payment.methods.pop(), (s) => s.bindings.payment.methods.push(utils.id("cashapp")),
-    (s) => s.bindings.payment.methods.push(upv5Methods[0]), (s) => { s.bindings.payment.methods = []; },
-    (s) => { s.bindings.payment.methods = []; s.upv5Methods = []; }, (s) => { s.upv5Methods[1] = utils.id("cashapp"); },
-    (s) => { s.bindings.payment.methods = upv5Methods.map((method) => method.toUpperCase().replace("0X", "0x")).reverse(); s.upv5Methods.push(upv5Methods[0]); }]) {
-    flip("PaymentVerifier payment methods", change);
-  }
+  const recordedMethods = "PaymentVerifier recorded payment methods", upv5MethodsHeld = "PaymentVerifier has UPV5's payment methods";
+  flip([recordedMethods, upv5MethodsHeld], (s) => s.bindings.payment.methods.pop());
+  flip([recordedMethods, upv5MethodsHeld], (s) => { s.bindings.payment.methods = []; });
+  flip(recordedMethods, (_, r) => r.PaymentVerifier.linkedData.paymentMethods.push(utils.id("cashapp")));
+  flip(upv5MethodsHeld, (s) => s.upv5Methods.push(utils.id("cashapp")));
   flip("PaymentVerifier EIP-712 domain", (s) => { s.bindings.payment.domainSeparator = constants.HashZero; });
   for (const field of ["disputeVerifier", "paymentVerifier"]) {
     flip("Distinct live verifiers", (s) => { s.v2DisputeVerifier = s.bindings.policy[field]; });
   }
   flip(["V3 paymentVerifier", "Distinct live verifiers"], (s) => { s.bindings.policy.paymentVerifier = s.bindings.policy.disputeVerifier; });
   const reordered = structuredClone(good);
-  reordered.bindings.payment.methods = upv5Methods.map((method) => method.toUpperCase().replace("0X", "0x")).reverse();
+  reordered.bindings.payment.methods = [utils.id("cashapp"), ...upv5Methods.map((method) => method.toUpperCase().replace("0X", "0x")).reverse()];
   expectFailures(run(reordered, records), []);
+  const severities = Object.fromEntries(run(good, records).map((c) => [c.name, c.severity]));
+  assert.deepEqual(Object.entries(severities).filter(([, severity]) => severity !== "required"), [[upv5MethodsHeld, "warning"]]);
   for (const witnesses of [[addr(99)], [pins.enclaveSigner, addr(99)]]) {
     flip("EnclaveAttestationVerifier witnesses", (s) => { s.bindings.witnesses = witnesses; });
   }
@@ -214,7 +216,7 @@ test("batches encode exact transitions, targets, selectors and argument order", 
     ["mount","authorised","mounted",[select(v3)]], ["unmount","mounted","authorised",[select(pins.disputeProtectionPolicyV2)]],
     ["deauthorise","authorised","untouched",
     [paymentWriter("removeWritePermission"), writer("removeWritePermission"), controller(false)]]]) {
-    assert.deepEqual(DPPV3_BATCHES[batch], { from, to });
+    assert.deepEqual(DPPV3_BATCHES[batch], { from, to, rollback: batch === "unmount" || batch === "deauthorise" });
     assert.deepEqual(buildDppv3Calls(batch, pins, addresses).map(encodeDppv3Call), expected.map(([to, data]) => ({ to, data, value: "0" })));
     const hash = hashDppv3Batch("base", batch, records, 17);
     assert.equal(hash.transaction.operation, expected.length === 1 ? 0 : 1);
@@ -343,7 +345,36 @@ test("record sets are complete, distinct, and carry creation evidence", (t) => {
     write(name, { ...records[name], ...diff });
     assert.throws(read);
   }
+  write(name, records[name]);
+  for (const linkedData of [undefined, {}, { paymentMethods: [] }, { paymentMethods: ["0x1234"] },
+    { paymentMethods: [upv5Methods[0], upv5Methods[0].toUpperCase().replace("0X", "0x")] }]) {
+    write("PaymentVerifier", { ...records.PaymentVerifier, linkedData });
+    assert.throws(read, /PaymentVerifier: missing recorded payment methods/);
+  }
   assert.throws(() => loadDppv3Artifact(dir, name), /run yarn compile/);
+});
+
+test("warnings print as WARN and never block; rollbacks relax only PaymentVerifier's method checks", () => {
+  const { Dppv3MethodCheck, Dppv3Severity, dppv3Warnings, formatDppv3Checks, relaxForRollback, requireDppv3Checks } =
+    require("../deployments/dppv3Verification.ts");
+  const s = stack();
+  s.bindings.payment.methods.pop();
+  s.upv5Methods.push(utils.id("cashapp"));
+  const checks = evaluateDppv3Stack(s, pins, records, artifacts);
+  const failing = checks.filter((c) => !c.ok);
+  assert.deepEqual(failing.map((c) => [c.name, c.severity]),
+    [[Dppv3MethodCheck.Recorded, Dppv3Severity.Required], [Dppv3MethodCheck.Upv5, Dppv3Severity.Warning]]);
+  assert.match(formatDppv3Checks(failing), /^FAIL PaymentVerifier recorded payment methods: lacks recorded \[0x/m);
+  assert.match(formatDppv3Checks(failing), /^WARN PaymentVerifier has UPV5's payment methods: lacks UPV5's \[0x.*held proofs on those rails revert/m);
+  assert.throws(() => requireDppv3Checks(checks), /FAIL PaymentVerifier recorded payment methods/);
+  assert.doesNotThrow(() => requireDppv3Checks(checks.filter((c) => c.name !== Dppv3MethodCheck.Recorded)));
+  const relaxed = relaxForRollback(checks);
+  assert.doesNotThrow(() => requireDppv3Checks(relaxed));
+  assert.deepEqual(dppv3Warnings(relaxed).map((c) => c.name), [Dppv3MethodCheck.Recorded, Dppv3MethodCheck.Upv5]);
+  const other = structuredClone(s);
+  other.bindings.threshold = 2;
+  assert.throws(() => requireDppv3Checks(relaxForRollback(evaluateDppv3Stack(other, pins, records, artifacts))),
+    /FAIL EnclaveAttestationVerifier threshold/);
 });
 
 test("CLI rejects invalid commands, phases, batches, options, arity and noninteger values", () => {

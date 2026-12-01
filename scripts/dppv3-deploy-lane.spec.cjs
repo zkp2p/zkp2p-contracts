@@ -108,7 +108,7 @@ function fixture(t, network = "base_staging") {
       return "0x";
     },
   };
-  function deploy(name, { contract, from, args }) {
+  function deploy(name, { contract, from, args, linkedData }) {
     if (state.stopAt === name) throw new Error("interrupted deployment");
     const index = DPPV3_NAMES.indexOf(name), address = addr(index + 1), artifact = artifacts[name];
     assert.equal(contract, contracts[index]);
@@ -126,7 +126,9 @@ function fixture(t, network = "base_staging") {
     register(address, artifact.abi, fields);
     const transactionHash = utils.id(name);
     const receipt = { blockNumber: ++state.block, contractAddress: address, status: 1, transactionHash };
-    const record = { address, args, abi: artifact.abi, transactionHash, receipt, deployedBytecode: artifact.deployedBytecode, solcInputHash: "mock" };
+    const record = { address, args, abi: artifact.abi, transactionHash, receipt, deployedBytecode: artifact.deployedBytecode, solcInputHash: "mock",
+      ...(linkedData === undefined ? {} : { linkedData: structuredClone(linkedData) }) };
+    assert.equal(linkedData === undefined, name !== "PaymentVerifier");
     transactions.set(transactionHash, { from, to: null, data: utils.hexConcat([artifact.bytecode, at(address).iface.encodeDeploy(args)]) });
     receipts.set(transactionHash, receipt);
     state.deploys.push({ name, args });
@@ -250,13 +252,48 @@ test("PaymentVerifier gets exactly UPV5's methods before its handover and a part
   await assert.rejects(f.run(), /PaymentVerifier has a payment method UnifiedPaymentVerifierV5 lacks/);
   verifier.getPaymentMethods = [upv5Methods[1]];
   verifier.owner = addr(87);
-  await assert.rejects(f.run(), /PaymentVerifier owner while adding payment methods/);
+  await assert.rejects(f.run(), /PaymentVerifier owner mismatch/);
   verifier.owner = f.pins.deployer;
   assert.deepEqual(f.state.sent, []);
+  assert.deepEqual(f.deployed.get("PaymentVerifier").linkedData, { paymentMethods: upv5Methods });
   await f.run();
   assert.deepEqual(f.state.sent, [[addr(3), "addPaymentMethod", upv5Methods[0]], [addr(3), "addPaymentMethod", upv5Methods[2]],
     ...handovers("base", f.pins.governance)]);
   assert.deepEqual(verifier.getPaymentMethods, [upv5Methods[1], upv5Methods[0], upv5Methods[2]]);
+});
+
+test("exact method equality is checked only before the handover; later drift warns or fails the lane's own verify", async (t) => {
+  const upv5 = (f) => f.at(f.pins.unifiedPaymentVerifierV5);
+  const midRun = fixture(t, "base");
+  midRun.authorise();
+  let reads = 0;
+  upv5(midRun).getPaymentMethods = () => reads++ === 0 ? [...upv5Methods] : [...upv5Methods, utils.id("cashapp")];
+  await assert.rejects(midRun.run(), /must equal UnifiedPaymentVerifierV5's before the handover; rerun the lane/);
+  assert.deepEqual(midRun.state.sent, copies);
+  reads = 0;
+  upv5(midRun).getPaymentMethods = () => [...upv5Methods, utils.id("cashapp")];
+  await midRun.run();
+  assert.deepEqual(midRun.state.sent, [...copies, [addr(3), "addPaymentMethod", utils.id("cashapp")], ...handovers("base", midRun.pins.governance)]);
+
+  const dropped = fixture(t, "base");
+  dropped.authorise();
+  dropped.state.stopAt = "DisputeProtectionPolicyV3";
+  await assert.rejects(dropped.run(), /interrupted/);
+  dropped.state.stopAt = "";
+  upv5(dropped).getPaymentMethods = upv5Methods.slice(1);
+  await assert.rejects(dropped.run(), /PaymentVerifier lacks a payment method lane 50 recorded/);
+  assert.deepEqual(dropped.state.sent, upv5Methods.slice(1).map((method) => [addr(3), "addPaymentMethod", method]));
+
+  const after = fixture(t, "base");
+  after.authorise();
+  await after.run();
+  const sent = after.state.sent.length;
+  upv5(after).getPaymentMethods = [...upv5Methods, utils.id("cashapp")];
+  await after.run();
+  assert.equal(after.state.sent.length, sent, "governance owns PaymentVerifier: the lane adds nothing");
+  after.at(addr(3)).getPaymentMethods = upv5Methods.slice(1);
+  await assert.rejects(after.run(), /FAIL PaymentVerifier recorded payment methods/);
+  assert.equal(after.state.sent.length, sent);
 });
 
 test("untagged verification tolerates rotated verifiers and witnesses and checks immutable bindings without accounts", async (t) => {
@@ -387,3 +424,37 @@ for (const safe of [false, true]) {
     await check("deauthorise");
   });
 }
+
+test("rollback batches build despite PaymentVerifier method drift; forward batches and verify need the recorded methods", async (t) => {
+  const f = fixture(t);
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(String(line)));
+  f.authorise(); await f.run();
+  const out = resolve(f.dir, "out");
+  const vault = f.at(f.pins.stakeVaultV2);
+  f.controllers.push(addr(4));
+  f.logs.push({ address: f.pins.stakeVaultV2, blockNumber: f.state.block, logIndex: 0,
+    ...vault.iface.encodeEventLog("ControllerUpdated", [addr(4), true]) });
+  f.at(f.pins.disputeNullifierRegistry).getWriters.push(addr(4));
+  f.at(f.pins.nullifierRegistryV3).getWriters.push(addr(3));
+  await f.cli("verify", "--phase", "authorised");
+  const verifier = f.at(addr(3)), held = [...verifier.getPaymentMethods];
+  verifier.getPaymentMethods = held.slice(1);
+  await assert.rejects(f.cli("verify", "--phase", "authorised"), /FAIL PaymentVerifier recorded payment methods: lacks recorded/);
+  await assert.rejects(f.cli("build", "mount", "--out", out), /FAIL PaymentVerifier recorded payment methods/);
+  for (const [batch, policy] of [["deauthorise", f.pins.disputeProtectionPolicyV2], ["unmount", addr(4)]]) {
+    f.at(f.pins.orchestratorV4).settlementPolicy = policy;
+    lines.length = 0;
+    await f.cli("build", batch, "--out", out);
+    await f.cli("check", batch, "--out", out);
+    assert.match(lines.join("\n"), /^WARN PaymentVerifier recorded payment methods: lacks recorded/m, batch);
+    assert.doesNotMatch(lines.join("\n"), /^FAIL /m, batch);
+  }
+  f.at(f.pins.orchestratorV4).settlementPolicy = f.pins.disputeProtectionPolicyV2;
+  verifier.getPaymentMethods = held;
+  f.at(f.pins.unifiedPaymentVerifierV5).getPaymentMethods.push(utils.id("cashapp"));
+  lines.length = 0;
+  await f.cli("verify", "--phase", "authorised");
+  await f.cli("build", "mount", "--out", out);
+  assert.equal(lines.join("\n").match(/^WARN PaymentVerifier has UPV5's payment methods: lacks UPV5's \[0x/gm).length, 2);
+});

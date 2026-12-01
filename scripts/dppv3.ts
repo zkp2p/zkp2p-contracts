@@ -12,8 +12,8 @@ import {
   parseDppv3Batch, parseDppv3Network, parseDppv3Phase, readDppv3Records,
 } from "../deployments/dppv3Release";
 import {
-  GovernanceKind, classifyDppv3Phase, evaluateDppv3Predecessors, evaluateDppv3Stack, findOpenProtections,
-  formatDppv3Checks, loadDppv3Artifact, readDppv3Predecessors, readDppv3Snapshot, requireDppv3Checks, resolveGovernance, verifyDppv3,
+  GovernanceKind, classifyDppv3Phase, dppv3Warnings, evaluateDppv3Predecessors, evaluateDppv3Stack, findOpenProtections,
+  formatDppv3Checks, loadDppv3Artifact, relaxForRollback, readDppv3Predecessors, readDppv3Snapshot, requireDppv3Checks, resolveGovernance, verifyDppv3,
 } from "../deployments/dppv3Verification";
 import { installSafeArtifactPair } from "../deployments/safeArtifacts";
 import { sameAddress, simulateUpv5Call } from "../deployments/upv5Cutover";
@@ -119,7 +119,10 @@ export async function runDppv3(args: ReturnType<typeof parseDppv3Cli>, provider:
   if (!batch) throw new Error("DPPV3 batch missing");
   const governance = command === Command.Build
     ? await verifyDppv3(provider, pins, records, loadArtifacts(), DPPV3_BATCHES[batch].from, block).then((result) => {
-      requireDppv3Checks(result.checks);
+      const checks = DPPV3_BATCHES[batch].rollback ? relaxForRollback(result.checks) : result.checks;
+      const warnings = dppv3Warnings(checks);
+      if (warnings.length) console.log(formatDppv3Checks(warnings));
+      requireDppv3Checks(checks);
       return result.governance;
     }) : await resolveGovernance(provider, pins.governance, block);
   if (batch === Dppv3Batch.Deauthorise) await assertNoOpenDppv3Protections(provider, records, block);

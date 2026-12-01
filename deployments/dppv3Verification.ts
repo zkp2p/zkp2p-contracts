@@ -5,7 +5,7 @@ import type { Artifact, BuildInfo, DebugFile } from "hardhat/types";
 import { zeroImmutableValues } from "./canonicalDeployment";
 import {
   DPPV3_ARTIFACTS, DPPV3_NAMES, Dppv3DeploymentName, Dppv3Grantees, Dppv3Phase, Dppv3Records, Dppv3ReleasePins,
-  dppv3Addresses, expectedDppv3Args, expectedDppv3Authorities, mapDppv3Names, matchesDppv3Args,
+  dppv3Addresses, expectedDppv3Args, expectedDppv3Authorities, mapDppv3Names, matchesDppv3Args, recordedPaymentMethods,
 } from "./dppv3Release";
 import { lower, sameAddress } from "./upv5Cutover";
 
@@ -151,9 +151,27 @@ export async function readDppv3Predecessors(provider: providers.Provider, pins: 
   };
 }
 
-export interface Dppv3Check { name: string; ok: boolean; detail: string }
+/** A failing Warning check is printed as WARN and never blocks a command. */
+export enum Dppv3Severity { Required = "required", Warning = "warning" }
+export interface Dppv3Check { name: string; ok: boolean; detail: string; severity: Dppv3Severity }
 
-function check(name: string, ok: boolean, detail: string): Dppv3Check { return { name, ok, detail }; }
+function check(name: string, ok: boolean, detail: string, severity = Dppv3Severity.Required): Dppv3Check {
+  return { name, ok, detail, severity };
+}
+
+export enum Dppv3MethodCheck {
+  Recorded = "PaymentVerifier recorded payment methods", Upv5 = "PaymentVerifier has UPV5's payment methods",
+}
+
+/**
+ * A payment method PaymentVerifier lacks only makes held proofs on that rail revert ("UPV: Invalid payment method"):
+ * early release degrades, nothing becomes unsafe. So a rollback batch (unmount, deauthorise) treats both method checks
+ * as warnings; every other command still requires the methods lane 50 recorded.
+ */
+export function relaxForRollback(checks: Dppv3Check[]): Dppv3Check[] {
+  const methodChecks: string[] = Object.values(Dppv3MethodCheck);
+  return checks.map((result) => methodChecks.includes(result.name) ? { ...result, severity: Dppv3Severity.Warning } : result);
+}
 function addressCheck(name: string, actual: string, expected: string) {
   return check(name, sameAddress(actual, expected), `${actual} (expected ${expected})`);
 }
@@ -232,12 +250,6 @@ export interface Dppv3Snapshot extends Dppv3Predecessors {
   bindings: StackBindings | null;
 }
 
-function sameMethods(actual: string[], expected: string[]) {
-  const left = new Set(actual.map(lower)), right = new Set(expected.map(lower));
-  return left.size > 0 && left.size === actual.length && right.size === expected.length && left.size === right.size &&
-    [...left].every((method) => right.has(method));
-}
-
 function runtimeMatches(code: string, artifact: Dppv3Artifact) {
   return code !== "0x" && code.length === artifact.deployedBytecode.length &&
     zeroImmutableValues(code, artifact.immutableReferences) === zeroImmutableValues(artifact.deployedBytecode, artifact.immutableReferences);
@@ -308,6 +320,8 @@ export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePi
   for (const name of DPPV3_NAMES) checks.push(addressCheck(`${name} owner`, b.owners[name], pins.governance));
   for (const name of TWO_STEP_OWNED) checks.push(addressCheck(`${name} pendingOwner`, b.pendingOwners[name], constants.AddressZero));
   const { dispute, payment } = b;
+  const lacking = (wanted: string[]) => wanted.filter((method) => !payment.methods.some((held) => lower(held) === lower(method)));
+  const lostMethods = lacking(recordedPaymentMethods(records)), newMethods = lacking(snapshot.upv5Methods);
   const paymentDomain = utils._TypedDataEncoder.hashDomain({ name: "UnifiedPaymentVerifier", version: "1", chainId: pins.chainId,
     verifyingContract: addresses.PaymentVerifier });
   checks.push(
@@ -327,8 +341,10 @@ export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePi
     addressCheck("PaymentVerifier heldAttestationVerifier", payment.heldAttestationVerifier, addresses.EnclaveAttestationVerifier),
     check("PaymentVerifier distinct attestation verifiers", !sameAddress(payment.attestationVerifier, payment.heldAttestationVerifier),
       `${payment.attestationVerifier}, ${payment.heldAttestationVerifier}`),
-    check("PaymentVerifier payment methods", sameMethods(payment.methods, snapshot.upv5Methods),
-      `[${payment.methods.join(", ")}] (expected UnifiedPaymentVerifierV5's [${snapshot.upv5Methods.join(", ")}])`),
+    check(Dppv3MethodCheck.Recorded, lostMethods.length === 0, lostMethods.length === 0
+      ? `holds all ${recordedPaymentMethods(records).length} methods lane 50 recorded` : `lacks recorded [${lostMethods.join(", ")}]`),
+    check(Dppv3MethodCheck.Upv5, newMethods.length === 0, newMethods.length === 0 ? "holds every UPV5 method"
+      : `lacks UPV5's [${newMethods.join(", ")}]: held proofs on those rails revert until governance adds them`, Dppv3Severity.Warning),
     check("PaymentVerifier EIP-712 domain", lower(payment.domainSeparator) === paymentDomain, `${payment.domainSeparator} (expected ${paymentDomain})`),
   );
   const verifiers = [snapshot.v2DisputeVerifier, b.policy.disputeVerifier, b.policy.paymentVerifier];
@@ -338,12 +354,18 @@ export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePi
   return checks;
 }
 
+const status = ({ ok, severity }: Dppv3Check) => ok ? "PASS" : severity === Dppv3Severity.Warning ? "WARN" : "FAIL";
+
 export function formatDppv3Checks(checks: Dppv3Check[]) {
-  return checks.map(({ name, ok, detail }) => `${ok ? "PASS" : "FAIL"} ${name}: ${detail}`).join("\n");
+  return checks.map((result) => `${status(result)} ${result.name}: ${result.detail}`).join("\n");
+}
+
+export function dppv3Warnings(checks: Dppv3Check[]) {
+  return checks.filter((result) => !result.ok && result.severity === Dppv3Severity.Warning);
 }
 
 export function requireDppv3Checks(checks: Dppv3Check[]): void {
-  const failures = checks.filter((result) => !result.ok);
+  const failures = checks.filter((result) => !result.ok && result.severity === Dppv3Severity.Required);
   if (failures.length) throw new Error(formatDppv3Checks(failures));
 }
 

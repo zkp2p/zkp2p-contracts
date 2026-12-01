@@ -577,6 +577,7 @@ test("the mounted lane 49 wrapper accepts lane 50's PaymentVerifier after UPV5 a
   DPPV3_NAMES.forEach((name, index) => writeFileSync(resolve(dir, "base", name + ".json"), JSON.stringify({
     address: name === "PaymentVerifier" ? paymentVerifier : utils.getAddress(utils.hexZeroPad(utils.hexlify(0xe0 + index), 20)),
     args: [], transactionHash: utils.id(name), receipt: { blockNumber: 1 },
+    ...(name === "PaymentVerifier" ? { linkedData: { paymentMethods: f.methods } } : {}),
   })));
   await accepts();
   for (const list of [[upv5, ODD_WRITER], [paymentVerifier, upv5], [upv5, paymentVerifier, ODD_WRITER], [paymentVerifier]]) {

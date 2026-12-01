@@ -7,6 +7,7 @@ import { assertDeploymentMatchesChain } from "../deployments/canonicalDeployment
 import {
   DPPV3_ARTIFACTS, DPPV3_NAMES, Dppv3Addresses, Dppv3DeploymentName, Dppv3Network, Dppv3Phase, assertDppv3Addresses,
   assertPinnedRecords, dppv3Record, dppv3ReleasePins, expectedDppv3Args, mapDppv3Names, matchesDppv3Args, readDppv3Records,
+  recordedPaymentMethods,
 } from "../deployments/dppv3Release";
 import {
   evaluateDppv3Predecessors, loadDppv3Artifact, readDppv3Predecessors, requireDppv3Checks, resolveGovernance, verifyDppv3,
@@ -55,7 +56,7 @@ async function verifyRecordedStack(hre: HardhatRuntimeEnvironment, network: Dppv
   }
 }
 
-async function deployOrResume(hre: HardhatRuntimeEnvironment, network: Dppv3Network, block: number) {
+async function deployOrResume(hre: HardhatRuntimeEnvironment, network: Dppv3Network, block: number, upv5Methods: string[]) {
   const pins = dppv3ReleasePins(network);
   const addresses: Partial<Dppv3Addresses> = {};
   const existing = await Promise.all(DPPV3_NAMES.map((name) => hre.deployments.getOrNull(name)));
@@ -74,7 +75,10 @@ async function deployOrResume(hre: HardhatRuntimeEnvironment, network: Dppv3Netw
   for (const [index, name] of DPPV3_NAMES.entries()) {
     if (existing[index]) continue;
     const args = expectedDppv3Args(name, pins, addresses);
-    const record = await hre.deployments.deploy(name, { contract: DPPV3_ARTIFACTS[name].contract, from: pins.deployer, args, log: true });
+    const linkedData = name === Dppv3DeploymentName.PaymentVerifier ? { paymentMethods: [...upv5Methods] } : undefined;
+    const record = await hre.deployments.deploy(name, {
+      contract: DPPV3_ARTIFACTS[name].contract, from: pins.deployer, args, log: true, linkedData,
+    });
     addresses[name] = record.address;
     assertDppv3Addresses(pins, Object.values(addresses));
     await waitForDeploymentDelay(hre);
@@ -89,17 +93,32 @@ async function send(hre: HardhatRuntimeEnvironment, pending: Promise<ContractTra
   await waitForDeploymentDelay(hre);
 }
 
-/** Gives PaymentVerifier exactly UPV5's payment methods while the deployer still owns it; resumes a partial copy. */
-async function copyUpv5Methods(hre: HardhatRuntimeEnvironment, paymentVerifier: Contract, upv5Methods: string[], deployer: string) {
-  const blockTag = await hre.ethers.provider.getBlockNumber();
+const includes = (methods: string[], method: string) => methods.some((candidate) => lower(candidate) === lower(method));
+
+/**
+ * While the deployer still owns PaymentVerifier, gives it exactly UPV5's payment methods (resuming a partial copy) and
+ * requires its set to equal UPV5's live set, and to hold every method lane 50 recorded, before any handover. Once
+ * governance owns it, method drift is governance's to fix and `yarn dppv3` reports it.
+ */
+async function fillPaymentVerifier(hre: HardhatRuntimeEnvironment, paymentVerifier: Contract, upv5: Contract,
+  upv5Methods: string[], recorded: string[], deployer: string, governance: string) {
+  let blockTag = await hre.ethers.provider.getBlockNumber();
+  const owner: string = await paymentVerifier.owner({ blockTag });
+  if (!sameAddress(owner, deployer)) {
+    assert.ok(sameAddress(owner, governance), "PaymentVerifier owner mismatch");
+    return;
+  }
   const current: string[] = await paymentVerifier.getPaymentMethods({ blockTag });
-  const includes = (methods: string[], method: string) => methods.some((candidate) => lower(candidate) === lower(method));
   assert.ok(current.every((method) => includes(upv5Methods, method)), "PaymentVerifier has a payment method UnifiedPaymentVerifierV5 lacks");
-  const missing = upv5Methods.filter((method) => !includes(current, method));
-  if (missing.length === 0) return;
-  assert.ok(sameAddress(await paymentVerifier.owner({ blockTag }), deployer), "PaymentVerifier owner while adding payment methods");
   const signer = paymentVerifier.connect(await hre.ethers.getSigner(deployer));
-  for (const method of missing) await send(hre, signer.addPaymentMethod(method), `PaymentVerifier.addPaymentMethod(${method})`);
+  for (const method of upv5Methods.filter((candidate) => !includes(current, candidate))) {
+    await send(hre, signer.addPaymentMethod(method), `PaymentVerifier.addPaymentMethod(${method})`);
+  }
+  blockTag = await hre.ethers.provider.getBlockNumber();
+  const [held, live]: string[][] = await Promise.all([paymentVerifier.getPaymentMethods({ blockTag }), upv5.getPaymentMethods({ blockTag })]);
+  assert.ok(held.length === live.length && live.every((method) => includes(held, method)),
+    "PaymentVerifier's payment methods must equal UnifiedPaymentVerifierV5's before the handover; rerun the lane");
+  assert.ok(recorded.every((method) => includes(held, method)), "PaymentVerifier lacks a payment method lane 50 recorded");
 }
 
 async function handOver(hre: HardhatRuntimeEnvironment, contract: Contract, name: Dppv3DeploymentName, deployer: string, governance: string) {
@@ -128,9 +147,11 @@ export function createDppv3StackLane(): DeployFunction {
     requireDppv3Checks(evaluateDppv3Predecessors(snapshot, pins, Dppv3Phase.Untouched, null));
     await resolveGovernance(provider, snapshot.o4Owner, block);
 
-    const records = await deployOrResume(hre, network, block);
+    const records = await deployOrResume(hre, network, block, snapshot.upv5Methods);
     const contracts = mapDppv3Names((name) => new Contract(records[name].address, artifacts[name].abi, provider));
-    await copyUpv5Methods(hre, contracts.PaymentVerifier, snapshot.upv5Methods, deployer);
+    const upv5 = new Contract(pins.unifiedPaymentVerifierV5, ["function getPaymentMethods() view returns (bytes32[])"], provider);
+    await fillPaymentVerifier(hre, contracts.PaymentVerifier, upv5, snapshot.upv5Methods, recordedPaymentMethods(records), deployer,
+      pins.governance);
     if (!sameAddress(deployer, pins.governance)) {
       for (const name of [Dppv3DeploymentName.EnclaveAttestationVerifier, Dppv3DeploymentName.PaymentVerifier]) {
         await handOver(hre, contracts[name], name, deployer, pins.governance);

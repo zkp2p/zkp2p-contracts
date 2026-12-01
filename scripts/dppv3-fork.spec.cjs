@@ -112,6 +112,8 @@ async function rehearse(network) {
     assert.equal(await nonce(), initialNonce);
     deploy(true);
     const records = readDppv3Records(recordsDir, network);
+    assert.deepEqual(records.PaymentVerifier.linkedData.paymentMethods.map((m) => m.toLowerCase()),
+      before.upv5Methods.map((m) => m.toLowerCase()));
     const artifacts = mapDppv3Names((name) => loadDppv3Artifact(root, name));
     for (const [i, name] of DPPV3_NAMES.entries()) {
       const tx = await provider.getTransaction(records[name].transactionHash);
@@ -146,6 +148,7 @@ async function rehearse(network) {
     const vault = fromArtifact("contracts/StakeVaultV2", pins.stakeVaultV2);
     const registry = fromArtifact("contracts/registries/NullifierRegistry", pins.disputeNullifierRegistry);
     const nrv3 = fromArtifact("contracts/registries/NullifierRegistryV3", pins.nullifierRegistryV3);
+    const upv5 = fromArtifact("contracts/unifiedVerifier/UnifiedPaymentVerifierV5", pins.unifiedPaymentVerifierV5);
     const v2 = fromArtifact("contracts/hooks/DisputeProtectionPolicyV2", pins.disputeProtectionPolicyV2);
     const { EnclaveAttestationVerifier: enclave, DisputeProtectionPolicyV3: v3,
       DisputeVerifierV2ForDppV3: disputeVerifier, PaymentVerifier: paymentVerifier } = stack;
@@ -206,8 +209,18 @@ async function rehearse(network) {
     await corrupt(["PaymentVerifier attestationVerifier", distinct], () => paymentVerifier.setAttestationVerifier(enclave.address));
     await corrupt(["PaymentVerifier heldAttestationVerifier", distinct],
       () => paymentVerifier.setHeldAttestationVerifier(pins.multiAttestationVerifier));
-    await corrupt(["PaymentVerifier payment methods"], () => paymentVerifier.removePaymentMethod(before.upv5Methods[0]));
-    await corrupt(["PaymentVerifier payment methods"], () => paymentVerifier.addPaymentMethod(utils.id("not on UPV5")));
+    const recordedMethods = "PaymentVerifier recorded payment methods", upv5Methods = "PaymentVerifier has UPV5's payment methods";
+    await isolated(async () => {
+      await mined(paymentVerifier.removePaymentMethod(before.upv5Methods[0]));
+      await failures("untouched", [recordedMethods, upv5Methods]);
+      assert.match(phase("untouched", 1), /^FAIL PaymentVerifier recorded payment methods/m);
+    });
+    await isolated(async () => {
+      await mined(upv5.addPaymentMethod(utils.id("new UPV5 rail")));
+      await failures("untouched", [upv5Methods]);
+      assert.match(phase("untouched"), /^WARN PaymentVerifier has UPV5's payment methods: lacks UPV5's/m);
+    });
+    await corrupt([], () => paymentVerifier.addPaymentMethod(utils.id("not on UPV5")));
     await corrupt([paymentWriters], () => nrv3.addWritePermission(stranger));
     await corrupt(["DisputeVerifierV2ForDppV3 attestationVerifier"], () => disputeVerifier.setAttestationVerifier(pins.multiAttestationVerifier));
     await corrupt([controllers], () => vault.setController(stranger, true));
@@ -505,7 +518,13 @@ async function rehearseHolds(ctx) {
     stillOpen = await open("survives-unmount", v3);
   });
 
-  await execute(batch("unmount")[0]);
+  // A rollback never waits on degraded early release: unmount builds while PaymentVerifier lacks the rail.
+  await mined(paymentVerifier.removePaymentMethod(method));
+  assert.match(cli(["build", "unmount", "--out", batches]), /^WARN PaymentVerifier recorded payment methods: lacks recorded/m);
+  assert.match(phase("mounted", 1), /^FAIL PaymentVerifier recorded payment methods/m);
+  const [unmount] = batch("unmount");
+  await mined(paymentVerifier.addPaymentMethod(method));
+  await execute(unmount);
   phase("authorised");
   await withWitnesses("authorised", async () => { afterUnmount = await open("after-unmount", v2); });
   const refused = cli(["build", "deauthorise", "--out", batches], 1);

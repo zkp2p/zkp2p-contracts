@@ -86,20 +86,40 @@ export function assertPinnedRecords(deploymentsDir: string, network: Dppv3Networ
   }
 }
 
+/** What lane 50 records with PaymentVerifier's deployment: the UPV5 payment methods it committed to give it. */
+export interface Dppv3PaymentVerifierData { paymentMethods: string[] }
 export interface Dppv3Record {
   address: string; args: unknown[]; transactionHash: string; receipt: { blockNumber: number };
+  linkedData?: Dppv3PaymentVerifierData;
 }
 export type Dppv3Records = Record<Dppv3DeploymentName, Dppv3Record>;
 
+function paymentVerifierData(value: unknown): Dppv3PaymentVerifierData {
+  const methods: unknown = typeof value === "object" && value !== null && "paymentMethods" in value ? value.paymentMethods : null;
+  if (!Array.isArray(methods) || methods.length === 0 ||
+      !methods.every((method): method is string => typeof method === "string" && utils.isHexString(method, 32)) ||
+      new Set(methods.map(lower)).size !== methods.length) {
+    throw new Error("PaymentVerifier: missing recorded payment methods");
+  }
+  return { paymentMethods: methods };
+}
+
 export function dppv3Record(name: Dppv3DeploymentName, record: {
-  address: string; args?: unknown[]; transactionHash?: string; receipt?: { blockNumber: number };
+  address: string; args?: unknown[]; transactionHash?: string; receipt?: { blockNumber: number }; linkedData?: unknown;
 }): Dppv3Record {
   const { address, args, transactionHash, receipt } = record;
   if (!Array.isArray(args) || !transactionHash || !utils.isHexString(transactionHash, 32) ||
       !receipt || !Number.isSafeInteger(receipt.blockNumber) || receipt.blockNumber < 0) {
     throw new Error(`${name}: missing deployment evidence`);
   }
-  return { address: nonzeroAddress(address, name), args, transactionHash, receipt: { blockNumber: receipt.blockNumber } };
+  const evidence = { address: nonzeroAddress(address, name), args, transactionHash, receipt: { blockNumber: receipt.blockNumber } };
+  return name === Dppv3DeploymentName.PaymentVerifier ? { ...evidence, linkedData: paymentVerifierData(record.linkedData) } : evidence;
+}
+
+export function recordedPaymentMethods(records: Dppv3Records): string[] {
+  const data = records.PaymentVerifier.linkedData;
+  if (!data) throw new Error("PaymentVerifier: missing recorded payment methods");
+  return data.paymentMethods;
 }
 
 export function readDppv3Records(deploymentsDir: string, network: Dppv3Network): Dppv3Records | null {
@@ -183,11 +203,12 @@ export function expectedDppv3Authorities(phase: Dppv3Phase, pins: Dppv3ReleasePi
   return { controllers, disputeWriters, paymentWriters, settlementPolicy };
 }
 
+/** Rollbacks (unmount, deauthorise) never wait on PaymentVerifier's payment methods: see DPPV3_METHOD_CHECKS. */
 export const DPPV3_BATCHES = {
-  authorise: { from: Dppv3Phase.Untouched, to: Dppv3Phase.Authorised },
-  mount: { from: Dppv3Phase.Authorised, to: Dppv3Phase.Mounted },
-  unmount: { from: Dppv3Phase.Mounted, to: Dppv3Phase.Authorised },
-  deauthorise: { from: Dppv3Phase.Authorised, to: Dppv3Phase.Untouched },
+  authorise: { from: Dppv3Phase.Untouched, to: Dppv3Phase.Authorised, rollback: false },
+  mount: { from: Dppv3Phase.Authorised, to: Dppv3Phase.Mounted, rollback: false },
+  unmount: { from: Dppv3Phase.Mounted, to: Dppv3Phase.Authorised, rollback: true },
+  deauthorise: { from: Dppv3Phase.Authorised, to: Dppv3Phase.Untouched, rollback: true },
 } as const;
 
 export interface Dppv3Call {
