@@ -216,8 +216,10 @@ yarn dppv3 <network> build deauthorise  # authorised → untouched
     rail to PaymentVerifier right after UPV5 and before the route, once lane 50's records exist, so new methods stay
     in step.
 
-  Rotating UPV5's attestation verifier still needs the same change on PaymentVerifier and an updated
-  `multiAttestationVerifier` pin before `verify` or any build passes again.
+  Attestation-pin drift works the same way. If UPV5's or PaymentVerifier's fulfilment attestation verifier no longer
+  equals the `multiAttestationVerifier` pin, `verify`, `plan`, `authorise` and `mount` fail, while `unmount` and
+  `deauthorise` print a WARN and build. After a rotation, make the same change on the other verifier and update the pin.
+  PaymentVerifier's held-proof verifier is not relaxed: it decides who can end holds.
 
 ## Rehearsal
 
