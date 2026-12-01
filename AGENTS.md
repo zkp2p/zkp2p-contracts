@@ -132,8 +132,8 @@
   `createStagingPaymentMethodLane` (`deployments/paymentMethodActivation.ts`): tag-only, Base staging only, exactly
   one of the lane's `PREPARE_`/`EXECUTE_` flags. `resolveActivePaymentVerifier` picks the verifier every
   `PaymentVerifierRegistry` route already uses, which must be the recorded UPV5 or, until the UPV5 cutover, the
-  recorded UPV4. Execution adds the method to that verifier, then routes it there. Production activation is
-  intentionally outside these lanes.
+  recorded UPV4. Execution adds the method to that verifier and, once lane 50 is recorded, to its `PaymentVerifier`,
+  then routes it to the active verifier. Production activation is intentionally outside these lanes.
 - Lane `44` deploys `FxRateStore` and two Chainlink-compatible `FxRateFeed`s, INR/USD (`FxRateFeedInrUsd`) and
   CNY/USD (`FxRateFeedCnyUsd`), each `XXX/USD` with 8 decimals. Curator's `fx-rate-push` job writes them from
   ExchangeRate-API.
@@ -237,6 +237,9 @@
     `MultiAttestationVerifier`; its held-proof verifier is `EnclaveAttestationVerifier`. V3 launches with UPV5 still
     fulfilling every order: the authorise batch makes PaymentVerifier a NullifierRegistryV3 writer only so held proofs
     can tie a fresh payment to a fulfilled order. Routing methods to it and removing UPV5's writer is a later lane.
+    Lane 50 requires its methods to equal UPV5's only before the handover and records them; afterwards `yarn dppv3`
+    requires the recorded methods, warns about a missing UPV5 method, and never blocks `unmount` or `deauthorise` on
+    either.
   - **Gating:** live runs need `DEPLOY_ACTIVE_TAG=50_deploy_dispute_protection_policy_v3_stack` and
     `ENABLE_{STAGING,BASE}_DPPV3_STACK_DEPLOYMENT=true` (`yarn deploy:dppv3:<network>`). Untagged live runs re-verify
     complete records read-only and throw on partial ones.

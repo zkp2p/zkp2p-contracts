@@ -202,11 +202,22 @@ yarn dppv3 <network> build deauthorise  # authorised → untouched
 - **Verifier fault:** governance can point V3 at another verifier with `setDisputeVerifier` or `setPaymentVerifier`, and
   PaymentVerifier at another held-proof verifier with `setHeldAttestationVerifier`. `verify` then fails until the
   records and pins describe the replacement.
-- **Keep PaymentVerifier in step with UPV5.** `verify` and every `build`, `unmount` included, require PaymentVerifier's
-  payment methods to equal UPV5's and both to use the pinned `multiAttestationVerifier`. The payment-method activation
-  flow adds a new rail to UPV5 only, and a held proof on a rail PaymentVerifier lacks reverts. Whenever governance adds
-  or removes a UPV5 method, or rotates UPV5's attestation verifier, make the same change on PaymentVerifier in the same
-  governance step, and update the pin for a rotation, so the rollback batch stays buildable.
+- **Payment-method drift never blocks a rollback.** A rail PaymentVerifier lacks only makes held proofs on that rail
+  revert ("UPV: Invalid payment method"); early release degrades, nothing becomes unsafe. So:
+  - lane 50 requires PaymentVerifier's methods to equal UPV5's exactly, but only while the deployer still owns it,
+    before the handover. It records the UPV5 methods it committed to in PaymentVerifier's deployment record
+    (`linkedData.paymentMethods`);
+  - `verify`, `plan` and the `authorise` and `mount` builds require PaymentVerifier to still hold every recorded
+    method (`FAIL PaymentVerifier recorded payment methods`). A UPV5 method it lacks is a non-blocking
+    `WARN PaymentVerifier has UPV5's payment methods`;
+  - the `unmount` and `deauthorise` builds treat both method checks as warnings, so they build and verify whatever the
+    methods are;
+  - the payment-method activation flow (`deployments/paymentMethodActivation.ts`, lanes 35, 41 and 43) adds a new
+    rail to PaymentVerifier right after UPV5 and before the route, once lane 50's records exist, so new methods stay
+    in step.
+
+  Rotating UPV5's attestation verifier still needs the same change on PaymentVerifier and an updated
+  `multiAttestationVerifier` pin before `verify` or any build passes again.
 
 ## Rehearsal
 
