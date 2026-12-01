@@ -15,7 +15,8 @@ const ROOT = resolve(__dirname, "..");
 const ZERO = constants.AddressZero;
 const addr = (n) => utils.getAddress(utils.hexZeroPad(utils.hexlify(n), 20));
 const artifacts = mapDppv3Names((name) => loadDppv3Artifact(ROOT, name));
-const contracts = ["MultiAttestationVerifier", "DisputeVerifierV2", "ReceiptVerifier", "DisputeProtectionPolicyV3"];
+const contracts = ["MultiAttestationVerifier", "DisputeVerifierV2", "PaymentVerifier", "DisputeProtectionPolicyV3"];
+const upv5Methods = ["venmo", "paypal", "wise"].map(utils.id);
 const safeAbi = ["function getThreshold() view returns (uint256)", "function getOwners() view returns (address[])",
   "function nonce() view returns (uint256)"];
 
@@ -25,12 +26,16 @@ class MockSigner extends Signer {
   async sendTransaction(tx) {
     const target = await tx.to;
     const contract = this.chain.at(target);
-    const parsed = contract.iface.parseTransaction({ data: await tx.data });
-    assert.equal(parsed.name, "transferOwnership");
+    const { name, args: [arg] } = contract.iface.parseTransaction({ data: await tx.data });
     assert.equal(contract.owner, this.chain.deployer);
-    contract.owner = parsed.args[0];
-    this.chain.transfers.push([target, contract.owner]);
-    return { hash: utils.id("transfer"), wait: async () => ({ status: 1, blockNumber: ++this.chain.block, logs: [] }) };
+    if (name === "transferOwnership") contract.owner = arg;
+    else {
+      assert.equal(name, "addPaymentMethod");
+      assert.ok(!contract.getPaymentMethods.includes(arg));
+      contract.getPaymentMethods = [...contract.getPaymentMethods, arg];
+    }
+    this.chain.sent.push([target, name, arg]);
+    return { hash: utils.id(name), wait: async () => ({ status: 1, blockNumber: ++this.chain.block, logs: [] }) };
   }
 }
 
@@ -45,7 +50,7 @@ function fixture(t, network = "base_staging") {
   }));
   mkdirSync(resolve(dir, network));
   const pins = dppv3ReleasePins(network);
-  const state = { deployer: pins.deployer, chainId: 8453, block: pins.pinnedBlock + 10, deploys: [], transfers: [], accounts: 0,
+  const state = { deployer: pins.deployer, chainId: 8453, block: pins.pinnedBlock + 10, deploys: [], sent: [], accounts: 0,
     simulations: [], simulationReverts: false, stopAt: "", badGetter: "", getSafeCode: network === "base" };
   const deployed = new Map(), chain = new Map(), transactions = new Map(), receipts = new Map();
   const path = (name) => resolve(dir, network, name + ".json");
@@ -68,7 +73,8 @@ function fixture(t, network = "base_staging") {
     disputeVerifier: pins.disputeVerifierV2, disputeNullifierRegistry: pins.disputeNullifierRegistry, orchestratorRegistry: pins.orchestratorRegistry });
   predecessor("DisputeVerifierV2", { owner: pins.governance });
   predecessor("NullifierRegistryV3", { getWriters: [pins.unifiedPaymentVerifierV5] });
-  predecessor("UnifiedPaymentVerifierV5", { nullifierRegistry: pins.nullifierRegistryV3 });
+  predecessor("UnifiedPaymentVerifierV5", { nullifierRegistry: pins.nullifierRegistryV3, attestationVerifier: pins.multiAttestationVerifier,
+    getPaymentMethods: [...upv5Methods] });
   predecessor("DisputeNullifierRegistry", { owner: pins.governance, getWriters: [...pins.retainedDisputeWriters, pins.disputeProtectionPolicyV2] });
   predecessor("OrchestratorRegistry", { isOrchestrator: (address) => address === pins.orchestratorV4 });
   predecessor("MultiAttestationVerifier", { witnesses: [pins.enclaveSigner] });
@@ -108,11 +114,14 @@ function fixture(t, network = "base_staging") {
     assert.equal(contract, contracts[index]);
     assert.equal(from, pins.deployer);
     assert.ok(!deployed.has(name));
-    const fields = { code: artifact.deployedBytecode, owner: index ? args[0] : from, pendingOwner: ZERO };
+    const fields = { code: artifact.deployedBytecode, owner: from };
     if (index === 0) Object.assign(fields, { witnesses: args[0], requiredSignatures: args[1] });
-    if (index === 1 || index === 2) Object.assign(fields, { nullifierRegistry: args[1], attestationVerifier: args[2],
-      eip712Domain: ["0x0f", index === 1 ? "ZKP2P DisputeVerifier" : "ZKP2P ReceiptVerifier", "1", 8453, address, constants.HashZero, []] });
-    if (index === 3) Object.assign(fields, { stakeVault: args[1], disputeVerifier: args[2], receiptVerifier: args[3],
+    if (index === 1) Object.assign(fields, { owner: args[0], pendingOwner: ZERO, nullifierRegistry: args[1], attestationVerifier: args[2],
+      eip712Domain: ["0x0f", "ZKP2P DisputeVerifier", "1", 8453, address, constants.HashZero, []] });
+    if (index === 2) Object.assign(fields, { orchestratorRegistry: args[0], nullifierRegistry: args[1], attestationVerifier: args[2],
+      heldAttestationVerifier: args[3], getPaymentMethods: [],
+      DOMAIN_SEPARATOR: utils._TypedDataEncoder.hashDomain({ name: "UnifiedPaymentVerifier", version: "1", chainId: 8453, verifyingContract: address }) });
+    if (index === 3) Object.assign(fields, { owner: args[0], pendingOwner: ZERO, stakeVault: args[1], disputeVerifier: args[2], paymentVerifier: args[3],
       disputeNullifierRegistry: args[4], orchestratorRegistry: args[5], getProtection: [ZERO, false, constants.HashZero, 0, 0, false, constants.HashZero] });
     register(address, artifact.abi, fields);
     const transactionHash = utils.id(name);
@@ -136,6 +145,10 @@ function fixture(t, network = "base_staging") {
     run: () => lane(hre), skip: () => lane.skip(hre),
     authorise: () => { process.env.DEPLOY_ACTIVE_TAG = TAG; process.env[LIVE_FLAGS[network]] = "true"; } };
 }
+
+const copies = upv5Methods.map((method) => [addr(3), "addPaymentMethod", method]);
+const handovers = (network, governance) => network === "base"
+  ? [[addr(1), "transferOwnership", governance], [addr(3), "transferOwnership", governance]] : [];
 
 test("lane 50 tags, flags and local skip never request an account", async () => {
   assert.equal(TAG, "50_deploy_dispute_protection_policy_v3_stack");
@@ -179,13 +192,15 @@ for (const network of ["base", "base_staging"]) {
     await f.run();
     assert.deepEqual(f.state.deploys.map((d) => d.name), DPPV3_NAMES);
     assert.deepEqual(f.state.deploys.map((d) => d.args), [
-      [[p.enclaveSigner], 1], [p.governance, p.nullifierRegistryV3, addr(1)], [p.governance, p.nullifierRegistryV3, addr(1)],
+      [[p.enclaveSigner], 1], [p.governance, p.nullifierRegistryV3, addr(1)],
+      [p.orchestratorRegistry, p.nullifierRegistryV3, p.multiAttestationVerifier, addr(1)],
       [p.governance, p.stakeVaultV2, addr(2), addr(3), p.disputeNullifierRegistry, p.orchestratorRegistry],
     ]);
-    assert.deepEqual(f.state.transfers, network === "base" ? [[addr(1), p.governance]] : []);
+    assert.deepEqual(f.state.sent, [...copies, ...handovers(network, p.governance)]);
+    assert.deepEqual(f.at(addr(3)).getPaymentMethods, upv5Methods);
     await f.run();
     assert.equal(f.state.deploys.length, 4);
-    assert.equal(f.state.transfers.length, network === "base" ? 1 : 0);
+    assert.deepEqual(f.state.sent, [...copies, ...handovers(network, p.governance)]);
   });
 }
 
@@ -196,13 +211,13 @@ test("predecessor failures are listed and send nothing", async (t) => {
   f.at(f.pins.disputeNullifierRegistry).getWriters.reverse();
   await assert.rejects(f.run(), /FAIL OrchestratorV4 unpaused[\s\S]*FAIL DisputeNullifierRegistry writers/);
   assert.deepEqual(f.state.deploys, []);
-  assert.deepEqual(f.state.transfers, []);
+  assert.deepEqual(f.state.sent, []);
 });
 
 test("partial tagged run resumes and rejects mismatched constructor records before another deployment", async (t) => {
   const f = fixture(t, "base");
   f.authorise();
-  f.state.stopAt = "ReceiptVerifier";
+  f.state.stopAt = "PaymentVerifier";
   await assert.rejects(f.run(), /interrupted/);
   const name = "DisputeVerifierV2ForDppV3", record = f.deployed.get(name);
   delete process.env.DEPLOY_ACTIVE_TAG;
@@ -216,7 +231,31 @@ test("partial tagged run resumes and rejects mismatched constructor records befo
   f.save(name, record);
   await f.run();
   assert.deepEqual(f.state.deploys.map((d) => d.name), DPPV3_NAMES);
-  assert.deepEqual(f.state.transfers, [[addr(1), f.pins.governance]]);
+  assert.deepEqual(f.state.sent, [...copies, ...handovers("base", f.pins.governance)]);
+});
+
+test("PaymentVerifier gets exactly UPV5's methods before its handover and a partial copy resumes", async (t) => {
+  const f = fixture(t, "base");
+  f.authorise();
+  f.at(f.pins.unifiedPaymentVerifierV5).getPaymentMethods = [];
+  await assert.rejects(f.run(), /FAIL UnifiedPaymentVerifierV5 payment methods/);
+  assert.deepEqual(f.state.deploys, []);
+  f.at(f.pins.unifiedPaymentVerifierV5).getPaymentMethods = [...upv5Methods];
+  f.state.stopAt = "DisputeProtectionPolicyV3";
+  await assert.rejects(f.run(), /interrupted/);
+  f.state.stopAt = "";
+  const verifier = f.at(addr(3));
+  verifier.getPaymentMethods = [upv5Methods[1], utils.id("cashapp")];
+  await assert.rejects(f.run(), /PaymentVerifier has a payment method UnifiedPaymentVerifierV5 lacks/);
+  verifier.getPaymentMethods = [upv5Methods[1]];
+  verifier.owner = addr(87);
+  await assert.rejects(f.run(), /PaymentVerifier owner while adding payment methods/);
+  verifier.owner = f.pins.deployer;
+  assert.deepEqual(f.state.sent, []);
+  await f.run();
+  assert.deepEqual(f.state.sent, [[addr(3), "addPaymentMethod", upv5Methods[0]], [addr(3), "addPaymentMethod", upv5Methods[2]],
+    ...handovers("base", f.pins.governance)]);
+  assert.deepEqual(verifier.getPaymentMethods, [upv5Methods[1], upv5Methods[0], upv5Methods[2]]);
 });
 
 test("untagged verification tolerates rotated verifiers and witnesses and checks immutable bindings without accounts", async (t) => {
@@ -225,13 +264,20 @@ test("untagged verification tolerates rotated verifiers and witnesses and checks
   delete process.env.DEPLOY_ACTIVE_TAG;
   delete process.env[LIVE_FLAGS.base_staging];
   const accounts = f.state.accounts;
-  f.at(addr(4)).receiptVerifier = addr(44);
+  f.at(addr(4)).paymentVerifier = addr(44);
   f.at(addr(2)).attestationVerifier = addr(55);
+  Object.assign(f.at(addr(3)), { attestationVerifier: addr(56), heldAttestationVerifier: addr(57), getPaymentMethods: [] });
   f.at(addr(1)).witnesses = [addr(66)];
   assert.equal(await f.skip(), true);
   f.at(addr(4)).stakeVault = addr(33);
   await assert.rejects(f.skip(), /stakeVault mismatch/);
   f.at(addr(4)).stakeVault = f.pins.stakeVaultV2;
+  for (const field of ["orchestratorRegistry", "nullifierRegistry"]) {
+    const value = f.at(addr(3))[field];
+    f.at(addr(3))[field] = addr(33);
+    await assert.rejects(f.skip(), new RegExp("PaymentVerifier " + field + " mismatch"));
+    f.at(addr(3))[field] = value;
+  }
   f.at(addr(3)).owner = addr(87);
   await assert.rejects(f.skip(), /owner mismatch/);
   f.at(addr(3)).owner = f.pins.governance;

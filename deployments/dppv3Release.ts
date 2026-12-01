@@ -8,7 +8,7 @@ export enum Dppv3Network { Base = "base", BaseStaging = "base_staging" }
 export enum Dppv3DeploymentName {
   EnclaveAttestationVerifier = "EnclaveAttestationVerifier",
   DisputeVerifierV2ForDppV3 = "DisputeVerifierV2ForDppV3",
-  ReceiptVerifier = "ReceiptVerifier",
+  PaymentVerifier = "PaymentVerifier",
   DisputeProtectionPolicyV3 = "DisputeProtectionPolicyV3",
 }
 export enum Dppv3Phase { Untouched = "untouched", Authorised = "authorised", Mounted = "mounted" }
@@ -46,7 +46,7 @@ export function dppv3ReleasePins(network: Dppv3Network): Dppv3ReleasePins {
 export const DPPV3_ARTIFACTS = {
   EnclaveAttestationVerifier: { source: "contracts/unifiedVerifier/MultiAttestationVerifier.sol", contract: "MultiAttestationVerifier" },
   DisputeVerifierV2ForDppV3: { source: "contracts/unifiedVerifier/DisputeVerifierV2.sol", contract: "DisputeVerifierV2" },
-  ReceiptVerifier: { source: "contracts/unifiedVerifier/ReceiptVerifier.sol", contract: "ReceiptVerifier" },
+  PaymentVerifier: { source: "contracts/unifiedVerifier/PaymentVerifier.sol", contract: "PaymentVerifier" },
   DisputeProtectionPolicyV3: { source: "contracts/hooks/DisputeProtectionPolicyV3.sol", contract: "DisputeProtectionPolicyV3" },
 } as const;
 
@@ -55,7 +55,7 @@ export function mapDppv3Names<T>(fn: (name: Dppv3DeploymentName) => T): Record<D
   const names = Dppv3DeploymentName;
   return {
     EnclaveAttestationVerifier: fn(names.EnclaveAttestationVerifier), DisputeVerifierV2ForDppV3: fn(names.DisputeVerifierV2ForDppV3),
-    ReceiptVerifier: fn(names.ReceiptVerifier), DisputeProtectionPolicyV3: fn(names.DisputeProtectionPolicyV3),
+    PaymentVerifier: fn(names.PaymentVerifier), DisputeProtectionPolicyV3: fn(names.DisputeProtectionPolicyV3),
   };
 }
 
@@ -128,9 +128,11 @@ export function expectedDppv3Args(name: Dppv3DeploymentName, pins: Dppv3ReleaseP
   switch (name) {
     case Dppv3DeploymentName.EnclaveAttestationVerifier: return [[pins.enclaveSigner], pins.attestationThreshold];
     case Dppv3DeploymentName.DisputeVerifierV2ForDppV3:
-    case Dppv3DeploymentName.ReceiptVerifier: return [pins.governance, pins.nullifierRegistryV3, dependency(Dppv3DeploymentName.EnclaveAttestationVerifier)];
+      return [pins.governance, pins.nullifierRegistryV3, dependency(Dppv3DeploymentName.EnclaveAttestationVerifier)];
+    case Dppv3DeploymentName.PaymentVerifier: return [pins.orchestratorRegistry, pins.nullifierRegistryV3, pins.multiAttestationVerifier,
+      dependency(Dppv3DeploymentName.EnclaveAttestationVerifier)];
     case Dppv3DeploymentName.DisputeProtectionPolicyV3: return [pins.governance, pins.stakeVaultV2,
-      dependency(Dppv3DeploymentName.DisputeVerifierV2ForDppV3), dependency(Dppv3DeploymentName.ReceiptVerifier),
+      dependency(Dppv3DeploymentName.DisputeVerifierV2ForDppV3), dependency(Dppv3DeploymentName.PaymentVerifier),
       pins.disputeNullifierRegistry, pins.orchestratorRegistry];
   }
 }

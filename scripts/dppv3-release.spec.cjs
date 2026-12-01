@@ -21,6 +21,7 @@ const v3 = addresses.DisputeProtectionPolicyV3;
 const pins = dppv3ReleasePins("base_staging");
 const block = pins.controllerCheckpointBlock + 10;
 const artifacts = mapDppv3Names((name) => loadDppv3Artifact(ROOT, name));
+const upv5Methods = ["venmo", "paypal"].map(utils.id);
 const records = mapDppv3Names((name) => ({ address: addresses[name], args: expectedDppv3Args(name, pins, addresses),
   transactionHash: utils.id(name), receipt: { blockNumber: block - 1 } }));
 
@@ -56,7 +57,8 @@ function predecessors(phase = Dppv3Phase.Authorised) {
     stakeToken: pins.stakeToken, v2Owner: pins.governance, v2PendingOwner: ZERO, v2Vault: pins.stakeVaultV2,
     v2DisputeRegistry: pins.disputeNullifierRegistry, v2OrchestratorRegistry: pins.orchestratorRegistry,
     v2DisputeVerifier: pins.disputeVerifierV2, v2VerifierOwner: pins.governance, disputeRegistryOwner: pins.governance,
-    upv5NullifierRegistry: pins.nullifierRegistryV3, paymentWriters: [pins.unifiedPaymentVerifierV5], liveWitnesses: [pins.enclaveSigner],
+    upv5NullifierRegistry: pins.nullifierRegistryV3, upv5AttestationVerifier: pins.multiAttestationVerifier, upv5Methods: [...upv5Methods],
+    paymentWriters: [pins.unifiedPaymentVerifierV5], liveWitnesses: [pins.enclaveSigner],
     ...expectedDppv3Authorities(phase, pins, v3) };
 }
 
@@ -96,7 +98,9 @@ test("every predecessor invariant fails independently", () => {
     registered: "OrchestratorV4 registered", paused: "OrchestratorV4 unpaused", v2Vault: "DisputeProtectionPolicyV2 stakeVault",
     v2DisputeRegistry: "DisputeProtectionPolicyV2 disputeNullifierRegistry", v2OrchestratorRegistry: "DisputeProtectionPolicyV2 orchestratorRegistry",
     v2DisputeVerifier: "DisputeProtectionPolicyV2 disputeVerifier", stakeToken: "StakeVaultV2 stakeToken",
-    upv5NullifierRegistry: "UnifiedPaymentVerifierV5 nullifierRegistry", paymentWriters: "NullifierRegistryV3 writers",
+    upv5NullifierRegistry: "UnifiedPaymentVerifierV5 nullifierRegistry",
+    upv5AttestationVerifier: "UnifiedPaymentVerifierV5 attestationVerifier", upv5Methods: "UnifiedPaymentVerifierV5 payment methods",
+    paymentWriters: "NullifierRegistryV3 writers",
     liveWitnesses: "Live enclave witness", controllers: "StakeVaultV2 controllers", disputeWriters: "DisputeNullifierRegistry writers",
     settlementPolicy: "OrchestratorV4 settlementPolicy",
   };
@@ -104,7 +108,7 @@ test("every predecessor invariant fails independently", () => {
   assert.deepEqual(run(predecessors()).map((c) => c.name), Object.values(fields));
   for (const [field, name] of Object.entries(fields)) {
     const s = predecessors(), value = s[field];
-    s[field] = Array.isArray(value) ? [addr(99)] : typeof value === "boolean" ? !value : addr(99);
+    s[field] = field === "upv5Methods" ? [] : Array.isArray(value) ? [addr(99)] : typeof value === "boolean" ? !value : addr(99);
     expectFailures(run(s), [name]);
   }
 });
@@ -114,13 +118,16 @@ function stack() {
     transaction: { from: pins.deployer, to: null, data: utils.hexConcat([artifacts[name].bytecode,
       new utils.Interface(artifacts[name].abi).encodeDeploy(records[name].args)]) },
     receipt: { transactionHash: records[name].transactionHash, blockNumber: block - 1, status: 1, contractAddress: addresses[name] } }));
-  const verifier = (name, domain) => ({ nullifierRegistry: pins.nullifierRegistryV3, attestationVerifier: addresses.EnclaveAttestationVerifier,
-    domain: { name: domain, version: "1", chainId: 8453, verifyingContract: addresses[name] } });
   return { ...predecessors(), evidence, bindings: { owners: mapDppv3Names(() => pins.governance),
-    pendingOwners: { DisputeVerifierV2ForDppV3: ZERO, ReceiptVerifier: ZERO, DisputeProtectionPolicyV3: ZERO },
+    pendingOwners: { DisputeVerifierV2ForDppV3: ZERO, DisputeProtectionPolicyV3: ZERO },
     policy: { stakeVault: pins.stakeVaultV2, disputeNullifierRegistry: pins.disputeNullifierRegistry,
-      orchestratorRegistry: pins.orchestratorRegistry, disputeVerifier: addresses.DisputeVerifierV2ForDppV3, receiptVerifier: addresses.ReceiptVerifier },
-    dispute: verifier("DisputeVerifierV2ForDppV3", "ZKP2P DisputeVerifier"), receipt: verifier("ReceiptVerifier", "ZKP2P ReceiptVerifier"),
+      orchestratorRegistry: pins.orchestratorRegistry, disputeVerifier: addresses.DisputeVerifierV2ForDppV3, paymentVerifier: addresses.PaymentVerifier },
+    dispute: { nullifierRegistry: pins.nullifierRegistryV3, attestationVerifier: addresses.EnclaveAttestationVerifier,
+      domain: { name: "ZKP2P DisputeVerifier", version: "1", chainId: 8453, verifyingContract: addresses.DisputeVerifierV2ForDppV3 } },
+    payment: { nullifierRegistry: pins.nullifierRegistryV3, orchestratorRegistry: pins.orchestratorRegistry,
+      attestationVerifier: pins.multiAttestationVerifier, heldAttestationVerifier: addresses.EnclaveAttestationVerifier, methods: [...upv5Methods],
+      domainSeparator: utils._TypedDataEncoder.hashDomain({ name: "UnifiedPaymentVerifier", version: "1", chainId: 8453,
+        verifyingContract: addresses.PaymentVerifier }) },
     witnesses: [pins.enclaveSigner], threshold: 1 } };
 }
 
@@ -128,11 +135,11 @@ test("every stack check rejects a single corrupted observation", () => {
   const good = stack();
   const tested = new Set();
   const run = (s, r) => evaluateDppv3Stack(s, pins, r, artifacts);
-  const flip = (label, mutate) => {
+  const flip = (labels, mutate) => {
     const s = structuredClone(good), r = structuredClone(records);
     mutate(s, r);
-    expectFailures(run(s, r), [label]);
-    tested.add(label);
+    expectFailures(run(s, r), [labels].flat());
+    for (const label of [labels].flat()) tested.add(label);
   };
   expectFailures(run(good, records), []);
   for (const name of DPPV3_NAMES) {
@@ -145,21 +152,35 @@ test("every stack check rejects a single corrupted observation", () => {
     flip(name + " runtime bytecode", (s) => { s.evidence[name].code = "0xff" + s.evidence[name].code.slice(4); });
     flip(name + " record args", (_, r) => { r[name].args[0] = addr(99); });
     flip(name + " owner", (s) => { s.bindings.owners[name] = addr(99); });
-    if (name !== "EnclaveAttestationVerifier") flip(name + " pendingOwner", (s) => { s.bindings.pendingOwners[name] = addr(99); });
+    if (name in good.bindings.pendingOwners) flip(name + " pendingOwner", (s) => { s.bindings.pendingOwners[name] = addr(99); });
   }
   for (const field of Object.keys(good.bindings.policy)) flip("V3 " + field, (s) => { s.bindings.policy[field] = addr(99); });
-  for (const [key, name] of [["dispute", "DisputeVerifierV2ForDppV3"], ["receipt", "ReceiptVerifier"]]) {
-    for (const field of ["nullifierRegistry", "attestationVerifier"]) flip(name + " " + field, (s) => { s.bindings[key][field] = addr(99); });
-    for (const [field, value] of Object.entries({ name: "wrong", version: "2", chainId: 1, verifyingContract: addr(99) })) {
-      flip(name + " EIP-712 domain", (s) => { s.bindings[key].domain[field] = value; });
-    }
+  for (const field of ["nullifierRegistry", "attestationVerifier"]) {
+    flip("DisputeVerifierV2ForDppV3 " + field, (s) => { s.bindings.dispute[field] = addr(99); });
   }
-  for (const field of ["disputeVerifier", "receiptVerifier"]) {
+  for (const [field, value] of Object.entries({ name: "wrong", version: "2", chainId: 1, verifyingContract: addr(99) })) {
+    flip("DisputeVerifierV2ForDppV3 EIP-712 domain", (s) => { s.bindings.dispute.domain[field] = value; });
+  }
+  for (const field of ["nullifierRegistry", "orchestratorRegistry", "attestationVerifier", "heldAttestationVerifier"]) {
+    flip("PaymentVerifier " + field, (s) => { s.bindings.payment[field] = addr(99); });
+  }
+  const distinct = "PaymentVerifier distinct attestation verifiers";
+  flip(["PaymentVerifier attestationVerifier", distinct], (s) => { s.bindings.payment.attestationVerifier = addresses.EnclaveAttestationVerifier; });
+  flip(["PaymentVerifier heldAttestationVerifier", distinct], (s) => { s.bindings.payment.heldAttestationVerifier = pins.multiAttestationVerifier; });
+  for (const change of [(s) => s.bindings.payment.methods.pop(), (s) => s.bindings.payment.methods.push(utils.id("cashapp")),
+    (s) => s.bindings.payment.methods.push(upv5Methods[0]), (s) => { s.bindings.payment.methods = []; },
+    (s) => { s.bindings.payment.methods = []; s.upv5Methods = []; }, (s) => { s.upv5Methods[1] = utils.id("cashapp"); },
+    (s) => { s.bindings.payment.methods = upv5Methods.map((method) => method.toUpperCase().replace("0X", "0x")).reverse(); s.upv5Methods.push(upv5Methods[0]); }]) {
+    flip("PaymentVerifier payment methods", change);
+  }
+  flip("PaymentVerifier EIP-712 domain", (s) => { s.bindings.payment.domainSeparator = constants.HashZero; });
+  for (const field of ["disputeVerifier", "paymentVerifier"]) {
     flip("Distinct live verifiers", (s) => { s.v2DisputeVerifier = s.bindings.policy[field]; });
   }
-  const shared = structuredClone(good);
-  shared.bindings.policy.receiptVerifier = shared.bindings.policy.disputeVerifier;
-  expectFailures(run(shared, records), ["V3 receiptVerifier", "Distinct live verifiers"]);
+  flip(["V3 paymentVerifier", "Distinct live verifiers"], (s) => { s.bindings.policy.paymentVerifier = s.bindings.policy.disputeVerifier; });
+  const reordered = structuredClone(good);
+  reordered.bindings.payment.methods = upv5Methods.map((method) => method.toUpperCase().replace("0X", "0x")).reverse();
+  expectFailures(run(reordered, records), []);
   for (const witnesses of [[addr(99)], [pins.enclaveSigner, addr(99)]]) {
     flip("EnclaveAttestationVerifier witnesses", (s) => { s.bindings.witnesses = witnesses; });
   }

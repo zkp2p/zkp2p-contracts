@@ -12,7 +12,7 @@ import {
   evaluateDppv3Predecessors, loadDppv3Artifact, readDppv3Predecessors, requireDppv3Checks, resolveGovernance, verifyDppv3,
 } from "../deployments/dppv3Verification";
 import { waitForDeploymentDelay } from "../deployments/helpers";
-import { sameAddress } from "../deployments/upv5Cutover";
+import { lower, sameAddress } from "../deployments/upv5Cutover";
 import { RETIRED_DEPLOYERS } from "../utils/deployerKeys";
 
 export const TAG = "50_deploy_dispute_protection_policy_v3_stack";
@@ -46,8 +46,11 @@ async function verifyRecordedStack(hre: HardhatRuntimeEnvironment, network: Dppv
         assert.ok(sameAddress(await contract[field]({ blockTag }), expected), `${name} ${field} mismatch`);
       }
     }
-    if (name === Dppv3DeploymentName.DisputeVerifierV2ForDppV3 || name === Dppv3DeploymentName.ReceiptVerifier) {
+    if (name === Dppv3DeploymentName.DisputeVerifierV2ForDppV3 || name === Dppv3DeploymentName.PaymentVerifier) {
       assert.ok(sameAddress(await contract.nullifierRegistry({ blockTag }), pins.nullifierRegistryV3), `${name} nullifierRegistry mismatch`);
+    }
+    if (name === Dppv3DeploymentName.PaymentVerifier) {
+      assert.ok(sameAddress(await contract.orchestratorRegistry({ blockTag }), pins.orchestratorRegistry), `${name} orchestratorRegistry mismatch`);
     }
   }
 }
@@ -81,6 +84,31 @@ async function deployOrResume(hre: HardhatRuntimeEnvironment, network: Dppv3Netw
   return records;
 }
 
+async function send(hre: HardhatRuntimeEnvironment, pending: Promise<ContractTransaction>, label: string) {
+  assert.equal((await (await pending).wait()).status, 1, `${label} failed`);
+  await waitForDeploymentDelay(hre);
+}
+
+/** Gives PaymentVerifier exactly UPV5's payment methods while the deployer still owns it; resumes a partial copy. */
+async function copyUpv5Methods(hre: HardhatRuntimeEnvironment, paymentVerifier: Contract, upv5Methods: string[], deployer: string) {
+  const blockTag = await hre.ethers.provider.getBlockNumber();
+  const current: string[] = await paymentVerifier.getPaymentMethods({ blockTag });
+  const includes = (methods: string[], method: string) => methods.some((candidate) => lower(candidate) === lower(method));
+  assert.ok(current.every((method) => includes(upv5Methods, method)), "PaymentVerifier has a payment method UnifiedPaymentVerifierV5 lacks");
+  const missing = upv5Methods.filter((method) => !includes(current, method));
+  if (missing.length === 0) return;
+  assert.ok(sameAddress(await paymentVerifier.owner({ blockTag }), deployer), "PaymentVerifier owner while adding payment methods");
+  const signer = paymentVerifier.connect(await hre.ethers.getSigner(deployer));
+  for (const method of missing) await send(hre, signer.addPaymentMethod(method), `PaymentVerifier.addPaymentMethod(${method})`);
+}
+
+async function handOver(hre: HardhatRuntimeEnvironment, contract: Contract, name: Dppv3DeploymentName, deployer: string, governance: string) {
+  const owner: string = await contract.owner({ blockTag: await hre.ethers.provider.getBlockNumber() });
+  if (sameAddress(owner, governance)) return;
+  assert.ok(sameAddress(owner, deployer), `${name} owner mismatch`);
+  await send(hre, contract.connect(await hre.ethers.getSigner(deployer)).transferOwnership(governance), `${name} ownership transfer`);
+}
+
 export function createDppv3StackLane(): DeployFunction {
   const func: DeployFunction = async (hre) => {
     const network = liveNetwork(hre);
@@ -101,15 +129,11 @@ export function createDppv3StackLane(): DeployFunction {
     await resolveGovernance(provider, snapshot.o4Owner, block);
 
     const records = await deployOrResume(hre, network, block);
+    const contracts = mapDppv3Names((name) => new Contract(records[name].address, artifacts[name].abi, provider));
+    await copyUpv5Methods(hre, contracts.PaymentVerifier, snapshot.upv5Methods, deployer);
     if (!sameAddress(deployer, pins.governance)) {
-      const mav = new Contract(records.EnclaveAttestationVerifier.address, artifacts.EnclaveAttestationVerifier.abi, provider);
-      const owner: string = await mav.owner({ blockTag: await provider.getBlockNumber() });
-      if (!sameAddress(owner, pins.governance)) {
-        assert.ok(sameAddress(owner, deployer), "EnclaveAttestationVerifier owner mismatch");
-        const signer = await hre.ethers.getSigner(deployer);
-        const transfer: ContractTransaction = await mav.connect(signer).transferOwnership(pins.governance);
-        assert.equal((await transfer.wait()).status, 1, "EnclaveAttestationVerifier ownership transfer failed");
-        await waitForDeploymentDelay(hre);
+      for (const name of [Dppv3DeploymentName.EnclaveAttestationVerifier, Dppv3DeploymentName.PaymentVerifier]) {
+        await handOver(hre, contracts[name], name, deployer, pins.governance);
       }
     }
     const result = await verifyDppv3(provider, pins, records, artifacts, Dppv3Phase.Untouched, await provider.getBlockNumber());
