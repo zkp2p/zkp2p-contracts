@@ -706,3 +706,237 @@ test("unavailable or inconsistent priority fee quotes reject before signing with
     }
   } finally { rmSync(f.directory, { recursive: true, force: true }); }
 });
+
+const { execFileSync } = require("node:child_process");
+const { mkdirSync, writeFileSync } = require("node:fs");
+const { dirname } = require("node:path");
+const { validateStagingDppv3, verifyStagingDppv3 } = require("./deploy-orchestrator-v4.ts");
+const { STAGING_ALLOWANCE, STAGING_DPPV3, assertReleaseProvenance, releasePaths } = require("./orchestrator-v4-provenance.ts");
+const { deployDppv3Stack } = require("./fixtures/dppv3-stack.cjs");
+const dppv3Names = ["disputeVerifierV2ForDppV3", "paymentVerifier", "disputeProtectionPolicyV3"];
+const invalidDppv3State = /Staging DPPV3 state is not untouched, authorised or mounted/;
+const stranger = Wallet.fromMnemonic("test test test test test test test test test test test junk", "m/44'/60'/0'/0/2").connect(hre.ethers.provider);
+const mined = async (transaction) => (await transaction).wait();
+
+test("staging DPPV3 pins bind to the staging tool commit, never to deployed source or Base", () => {
+  assert.ok(releasePaths("base_staging").execution.includes(STAGING_DPPV3));
+  assert.ok(releasePaths("base_staging").execution.includes(STAGING_ALLOWANCE));
+  assert.ok(!releasePaths("base_staging").deployed.some((path) => STAGING_DPPV3 === path || STAGING_DPPV3.startsWith(`${path}/`)));
+  assert.ok(!Object.values(releasePaths("base")).flat().includes(STAGING_DPPV3));
+  const directory = mkdtempSync(join(tmpdir(), "o4-staging-dppv3-provenance-")), previous = process.cwd();
+  const git = (...args) => execFileSync("git", args, { cwd: directory, encoding: "utf8", stdio: "pipe" }).trim();
+  const write = (path, value) => { mkdirSync(dirname(join(directory, path)), { recursive: true }); writeFileSync(join(directory, path), value); };
+  try {
+    git("init"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.test");
+    write(STAGING_DPPV3, "reviewed"); git("add", "."); git("commit", "-m", "source");
+    const source = git("rev-parse", "HEAD");
+    process.chdir(directory);
+    assert.doesNotThrow(() => assertReleaseProvenance(source, undefined, "base_staging"));
+    write(STAGING_DPPV3, "changed"); assert.throws(() => assertReleaseProvenance(source, undefined, "base_staging"));
+    git("add", "."); git("commit", "-m", "pins");
+    assert.throws(() => assertReleaseProvenance(source, undefined, "base_staging"));
+    assert.doesNotThrow(() => assertReleaseProvenance(source, git("rev-parse", "HEAD"), "base_staging"));
+    assert.doesNotThrow(() => assertReleaseProvenance(source, undefined, "base"));
+  } finally { process.chdir(previous); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("staging DPPV3 pins require the exact schema and distinct addresses", () => {
+  const c = JSON.parse(readFileSync("deployments/orchestrator-v4/base_staging.json")), allowance = JSON.parse(readFileSync(STAGING_ALLOWANCE));
+  const deployed = JSON.parse(readFileSync("deployments/outputs/orchestrator-v4-base_staging.json")).contracts;
+  const committed = JSON.parse(readFileSync(STAGING_DPPV3));
+  const validate = (value) => validateStagingDppv3(value, c, allowance, deployed);
+  assert.deepEqual(committed, { version: 1, environment: "base_staging", chainId: 8453, stack: null });
+  validate(committed);
+  const stack = {};
+  for (const [index, name] of dppv3Names.entries()) stack[name] = { address: utils.hexZeroPad(utils.hexlify(index + 1), 20), runtimeCodeHash: utils.id(name) };
+  const pins = { ...committed, stack };
+  validate(pins);
+  const invalid = (value) => assert.throws(() => validate(value), /Invalid staging DPPV3 pins/);
+  for (const value of [null, undefined, [], "pins", { ...pins, extra: 1 }, { ...pins, version: "1" }, { ...pins, chainId: 84532 }, { ...pins, environment: "base" }, { ...pins, stack: {} }, { ...pins, stack: [] }]) invalid(value);
+  assert.throws(() => validateStagingDppv3(pins, { ...c, environment: "base" }, allowance, deployed), /Invalid staging DPPV3 pins/);
+  for (const key of Object.keys(pins)) { const copy = { ...pins }; delete copy[key]; invalid(copy); }
+  for (const key of Object.keys(stack)) { const copy = { ...stack }; delete copy[key]; invalid({ ...pins, stack: copy }); }
+  const occupied = [...Object.values(c.existing), ...Object.values(deployed), ...Object.values(allowance.upv5Cutover), allowance.signalPolicy, allowance.arbitrator].map((pin) => pin.address);
+  invalid({ ...pins, stack: { ...stack, extra: true } });
+  for (const name of dppv3Names) {
+    const pin = stack[name];
+    for (const value of [null, { address: pin.address }, { runtimeCodeHash: pin.runtimeCodeHash }, { ...pin, extra: 1 }, ...["0x", "0x12", utils.hexZeroPad("0x01", 33), "z".repeat(64)].map((runtimeCodeHash) => ({ ...pin, runtimeCodeHash }))])
+      invalid({ ...pins, stack: { ...stack, [name]: value } });
+    for (const address of ["invalid", constants.AddressZero, ...occupied, ...dppv3Names.filter((entry) => entry !== name).map((entry) => stack[entry].address)])
+      invalid({ ...pins, stack: { ...stack, [name]: { ...pin, address } } });
+  }
+});
+
+test("DPPV3 verification requires active staging and its allowance", async () => {
+  const pins = JSON.parse(readFileSync(STAGING_DPPV3)), allowance = JSON.parse(readFileSync(STAGING_ALLOWANCE));
+  for (const [environment, active, value] of [["base", true, allowance], ["base_staging", false, allowance], ["base_staging", true, undefined]])
+    await assert.rejects(verifySuite(hre, { manifest: { configuration: { environment } } }, active, value, pins), /DPPV3 verification requires active staging and its allowance/);
+});
+
+async function dppv3Fixture() {
+  const f = await fixture();
+  await deploySuite(hre, f.journal);
+  await activate(hre, f.journal);
+  const pin = async (address) => ({ address, runtimeCodeHash: utils.keccak256(await hre.ethers.provider.getCode(address)) });
+  const upv5 = await upv5Stack(f);
+  // The staging arbitrator is already a vault controller; any contract stands in for its pinned code.
+  const arbitrator = await (await hre.ethers.getContractFactory("AddressGroupRegistry", wallet)).deploy();
+  const allowance = { signalPolicy: await pin(f.manifest.contracts.IntentSignalPolicy.address), arbitrator: await pin(arbitrator.address), attestationWitnesses: [], retiredPredecessor: { address: f.config.existing.OrchestratorV3.address }, upv5Cutover: upv5.pins };
+  const deployStack = (overrides) => deployDppv3Stack(f.manifest, upv5.pins, wallet, overrides);
+  const { contracts, pins } = await deployStack();
+  const get = (name) => hre.ethers.getContractAt(name, f.manifest.contracts[name].address, wallet);
+  const vault = await get("StakeVaultV2"), o4 = await get("OrchestratorV4"), policyV2 = await get("DisputeProtectionPolicyV2");
+  await mined(vault.setController(arbitrator.address, true));
+  const readonly = () => new TransactionJournal(`${f.path}.verification`, JSON.parse(readFileSync(f.path)), new VoidSigner(wallet.address, hre.ethers.provider));
+  const receipt = () => JSON.parse(readFileSync(`${f.path}.verification`));
+  const verify = (value = pins) => verifySuite(hre, readonly(), true, allowance, value);
+  const expectState = async (state, value = pins) => { await verify(value); assert.deepEqual(receipt().verification.dppv3, { state, ...value }); };
+  const within = async (change) => {
+    const id = await hre.network.provider.send("evm_snapshot");
+    try { await change(); } finally { await hre.network.provider.send("evm_revert", [id]); }
+  };
+  return { ...f, upv5, allowance, arbitrator, contracts, pins, vault, o4, policyV2, writers: f.deployed.DisputeNullifierRegistry, nrv3: upv5.registry, v3: contracts.disputeProtectionPolicyV3.address,
+    pv: contracts.paymentVerifier.address, deployStack, readonly, receipt, verify, expectState, within, completeUpv5: () => cutOver(f, upv5) };
+}
+
+test("staging DPPV3 verifies both governance steps and their reversal, and refuses each partial state", async () => {
+  const f = await dppv3Fixture();
+  try {
+    const { pins, vault, writers, nrv3, o4, v3, pv, expectState, verify, within } = f, v2 = f.policyV2.address;
+    const empty = { ...pins, stack: null };
+    await f.completeUpv5();
+    // Untouched: the receipt gains only the classification, and the release checks stay as they were.
+    await verifySuite(hre, f.readonly(), true, f.allowance);
+    const plain = f.receipt();
+    for (const value of [empty, pins]) {
+      await expectState("untouched", value);
+      const receipt = f.receipt(); delete receipt.verification.dppv3;
+      assert.deepEqual(receipt, plain);
+    }
+    // A null stack reads nothing on chain.
+    assert.deepEqual(await verifyStagingDppv3({}, f.manifest, empty, {}, f.allowance, true), { state: "untouched", ...empty });
+    await within(async () => {
+      await mined(o4.setSettlementPolicy(v3));
+      await assert.rejects(verify(empty), /settlementPolicy mismatch/);
+      await assert.rejects(verifySuite(hre, f.readonly(), true, f.allowance), /settlementPolicy mismatch/);
+      await assert.rejects(verify(), invalidDppv3State);
+    });
+    await within(async () => { await mined(writers.addWritePermission(v3)); await assert.rejects(verify(), invalidDppv3State); await assert.rejects(verify(empty), /Dispute writer set changed/); });
+    await within(async () => {
+      await mined(nrv3.addWritePermission(pv));
+      await assert.rejects(verify(), invalidDppv3State); await assert.rejects(verify(empty), /UPV5 must be the only NullifierRegistryV3 writer/);
+    });
+    // The three authorise calls, in order: each partial prefix is refused.
+    await mined(vault.setController(v3, true));
+    await assert.rejects(verify(), invalidDppv3State);
+    // Without pins the tool never saw the controller set: V3 as a controller alone still verifies, as it always did.
+    await verifySuite(hre, f.readonly(), true, f.allowance);
+    await mined(writers.addWritePermission(v3));
+    await assert.rejects(verify(), invalidDppv3State);
+    await assert.rejects(verify(empty), /Dispute writer set changed/);
+    await mined(nrv3.addWritePermission(pv));
+    await expectState("authorised");
+    await assert.rejects(verify(empty), /UPV5 must be the only NullifierRegistryV3 writer/);
+    await assert.rejects(verifySuite(hre, f.readonly(), true, f.allowance), /UPV5 must be the only NullifierRegistryV3 writer/);
+    await mined(o4.setSettlementPolicy(v3));
+    await expectState("mounted");
+    for (const field of ["active", "bytecode", "constructors", "wiring", "newContractOwnership", "governance", "paymentCatalog", "escrowCompatible", "predecessorPreserved"])
+      assert.equal(f.receipt().verification[field], true, field);
+    await assert.rejects(verify(empty), /UPV5 must be the only NullifierRegistryV3 writer/);
+    await mined(o4.setSettlementPolicy(v2));
+    await expectState("authorised");
+    await within(async () => { await mined(vault.setController(v3, false)); await assert.rejects(verify(), invalidDppv3State); });
+    // Deauthorise mirrors authorise: the PaymentVerifier writer goes first.
+    await mined(nrv3.removeWritePermission(pv));
+    await assert.rejects(verify(), invalidDppv3State);
+    await mined(writers.removeWritePermission(v3));
+    await assert.rejects(verify(), invalidDppv3State);
+    await mined(vault.setController(v3, false));
+    await expectState("untouched");
+  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+});
+
+test("staging DPPV3 needs the complete UPV5 cutover and never authorises deployment or activation", async () => {
+  const f = await dppv3Fixture();
+  try {
+    await f.expectState("untouched");
+    await mined(f.vault.setController(f.v3, true)); await mined(f.writers.addWritePermission(f.v3));
+    await assert.rejects(f.verify(), invalidDppv3State);
+    // Before the UPV5 cutover NullifierRegistryV3 has no writer, so the PaymentVerifier grant cannot verify either.
+    await f.within(async () => { await mined(f.nrv3.addWritePermission(f.pv)); await assert.rejects(f.verify(), /Staging UPV5 cutover is incomplete/); });
+    await f.within(async () => { await mined(f.o4.setSettlementPolicy(f.v3)); await assert.rejects(f.verify(), invalidDppv3State); });
+    const live = await inspect(hre, f.config), nonce = await wallet.getTransactionCount();
+    assert.throws(() => assertFreshDeploymentPreflight(f.config, live), /Unrecognized payment verifier/);
+    await assert.rejects(deploySuite(hre, f.journal), /Dispute writer set changed/);
+    await assert.rejects(activate(hre, f.journal), /Dispute writers differ from the confirmed activation prefix/);
+    assert.equal(await wallet.getTransactionCount(), nonce);
+    await f.completeUpv5(); await mined(f.nrv3.addWritePermission(f.pv));
+    await f.expectState("authorised");
+  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+});
+
+test("staging DPPV3 pins bind code in every state and reject changes to governance, wiring and permissions", async () => {
+  const f = await dppv3Fixture();
+  try {
+    const { pins, verify, vault, writers, nrv3, o4, v3, pv, policyV2, contracts, within } = f;
+    const { disputeVerifierV2ForDppV3: dispute, paymentVerifier: payment, disputeProtectionPolicyV3: policy } = contracts;
+    const mismatch = (contract, field) => new RegExp(`${contract.address} ${field} mismatch`);
+    const rejectsChange = (change, error) => within(async () => { await mined(change()); await assert.rejects(verify(), error); });
+    const checkHashes = async () => {
+      for (const name of dppv3Names) {
+        const stack = { ...pins.stack, [name]: { ...pins.stack[name], runtimeCodeHash: utils.id("different code") } };
+        await assert.rejects(verify({ ...pins, stack }), new RegExp(`Staging DPPV3 ${name} bytecode differs from its pin`));
+      }
+    };
+    await f.completeUpv5(); await checkHashes();
+    await mined(vault.setController(v3, true)); await mined(writers.addWritePermission(v3)); await mined(nrv3.addWritePermission(pv)); await checkHashes();
+    await mined(o4.setSettlementPolicy(v3)); await checkHashes();
+    for (const address of [constants.AddressZero, f.deployed.DisputeVerifier.address]) await rejectsChange(() => o4.setSettlementPolicy(address), invalidDppv3State);
+    await rejectsChange(() => writers.addWritePermission(stranger.address), invalidDppv3State);
+    await rejectsChange(() => writers.removeWritePermission(policyV2.address), invalidDppv3State);
+    await rejectsChange(() => vault.setController(policyV2.address, false), invalidDppv3State);
+    await rejectsChange(() => vault.setController(v3, false), invalidDppv3State);
+    await rejectsChange(() => writers.removeWritePermission(v3), invalidDppv3State);
+    await rejectsChange(() => nrv3.removeWritePermission(pv), invalidDppv3State);
+    await rejectsChange(() => nrv3.addWritePermission(stranger.address), /UPV5 must be the only NullifierRegistryV3 writer/);
+    // UPV5 removed and re-added keeps both writers but puts PaymentVerifier first.
+    await within(async () => {
+      await mined(nrv3.removeWritePermission(f.upv5.verifier.address)); await mined(nrv3.addWritePermission(f.upv5.verifier.address));
+      await assert.rejects(verify(), /UPV5 must be the only NullifierRegistryV3 writer/);
+    });
+    // Removing and re-adding the first writer keeps the members but not their order.
+    await within(async () => {
+      const [retained] = f.config.retainedDisputeWriters;
+      await mined(writers.removeWritePermission(retained)); await mined(writers.addWritePermission(retained));
+      await assert.rejects(verify(), invalidDppv3State);
+    });
+    await rejectsChange(() => payment.transferOwnership(stranger.address), mismatch(payment, "owner"));
+    for (const contract of [dispute, policy]) await within(async () => {
+      await mined(contract.transferOwnership(stranger.address)); await assert.rejects(verify(), mismatch(contract, "pendingOwner"));
+      await mined(contract.connect(stranger).acceptOwnership()); await assert.rejects(verify(), mismatch(contract, "owner"));
+    });
+    // Disputes, fulfilment and held proofs must keep the shared MultiAttestationVerifier; any other contract is refused.
+    const elsewhere = f.deployed.EscrowRegistry.address;
+    await rejectsChange(() => dispute.setAttestationVerifier(elsewhere), mismatch(dispute, "attestationVerifier"));
+    await rejectsChange(() => payment.setAttestationVerifier(elsewhere), mismatch(payment, "attestationVerifier"));
+    await rejectsChange(() => payment.setHeldAttestationVerifier(elsewhere), mismatch(payment, "heldAttestationVerifier"));
+    await rejectsChange(() => policyV2.setDisputeVerifier(dispute.address), /Staging UPV5 cutover is incomplete/);
+    for (const address of [f.upv5.disputeVerifier.address, payment.address]) await rejectsChange(() => policy.setDisputeVerifier(address), mismatch(policy, "disputeVerifier"));
+    await rejectsChange(() => policy.setPaymentVerifier(dispute.address), mismatch(policy, "paymentVerifier"));
+    // Each immutable is bound too: another deployment, pinned with its own correct code hashes, is refused.
+    for (const [option, name, field] of [
+      ["stakeVault", "disputeProtectionPolicyV3", "stakeVault"], ["orchestratorRegistry", "disputeProtectionPolicyV3", "orchestratorRegistry"],
+      ["disputeNullifierRegistry", "disputeProtectionPolicyV3", "disputeNullifierRegistry"],
+      ["disputeRegistry", "disputeVerifierV2ForDppV3", "nullifierRegistry"], ["paymentRegistry", "paymentVerifier", "nullifierRegistry"],
+      ["paymentOrchestratorRegistry", "paymentVerifier", "orchestratorRegistry"],
+    ]) await within(async () => {
+      const otherStack = await f.deployStack({ [option]: f.deployed.EscrowRegistry.address });
+      const otherPolicy = otherStack.contracts.disputeProtectionPolicyV3.address, otherPayment = otherStack.contracts.paymentVerifier.address;
+      await mined(o4.setSettlementPolicy(policyV2.address)); await mined(nrv3.removeWritePermission(pv));
+      await mined(vault.setController(v3, false)); await mined(writers.removeWritePermission(v3));
+      await mined(vault.setController(otherPolicy, true)); await mined(writers.addWritePermission(otherPolicy)); await mined(nrv3.addWritePermission(otherPayment));
+      await assert.rejects(verify(otherStack.pins), mismatch(otherStack.contracts[name], field));
+    });
+    await f.expectState("mounted");
+  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+});

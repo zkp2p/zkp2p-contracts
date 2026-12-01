@@ -313,3 +313,60 @@ treat the cutover as all or nothing:
 
 Deploy, activation and `base` stay exact. This allowance change requires a new
 `executionToolCommit`.
+
+## DisputeProtectionPolicyV3 states
+
+DisputeProtectionPolicyV3 (V3) reaches staging in two steps. The first authorises it, in
+three calls: `StakeVaultV2.setController(V3, true)`,
+`DisputeNullifierRegistry.addWritePermission(V3)` and
+`NullifierRegistryV3.addWritePermission(PaymentVerifier)`. The second mounts it:
+`OrchestratorV4.setSettlementPolicy(V3)`. Deauthorising runs the three calls in reverse.
+DisputeProtectionPolicyV2 (V2) stays a controller and a writer. UPV5 keeps fulfilling every
+order: PaymentVerifier only ties held proofs to orders UPV5 fulfilled, and routing is
+unchanged. Without this change, active `verify` fails the first step at
+`Dispute writer set changed` and at the UPV5 single-writer check.
+
+`deployments/orchestrator-v4/base_staging.dppv3.json` pins V3's three contracts (dispute
+verifier, PaymentVerifier and V3) by address and runtime code hash. The stack deploys no
+attestation verifier of its own: disputes, fulfilment proofs and held proofs all use the
+configured MultiAttestationVerifier, threshold 1, whose witnesses include Support staging's
+KMS witness above. Support's key can also end holds, accepted by Kartik on 2026-12-02. The
+pins file is a staging execution path, so it binds to the tool commit. Active staging
+`verify` and `verify-source` always load it; a missing file is an error.
+
+| State | Dispute writers, in order | NullifierRegistryV3 writers, in order | V3 a vault controller | `settlementPolicy` |
+| --- | --- | --- | --- | --- |
+| untouched | retained, V2 | UPV5 | no | V2 |
+| authorised | retained, V2, V3 | UPV5, PaymentVerifier | yes | V2 |
+| mounted | retained, V2, V3 | UPV5, PaymentVerifier | yes | V3 |
+
+Any other combination fails, including any one or two of the authorise calls, a further
+writer on either registry and PaymentVerifier ahead of UPV5. The UPV5 cutover check accepts
+the second NullifierRegistryV3 writer only when it is the pinned PaymentVerifier.
+
+- **`stack: null`:** V3 is not deployed. Only untouched can pass, through the unchanged
+  release checks. They never read whether V3 is a vault controller.
+- **Pinned, every state:** the code at all three addresses must match its pin.
+- **Pinned, authorised or mounted:** the UPV5 cutover must be complete, and:
+  - V3 reads the configured vault, dispute registry and orchestrator registry, and the
+    pinned dispute verifier and PaymentVerifier;
+  - the dispute verifier reads NullifierRegistryV3 and the configured
+    MultiAttestationVerifier;
+  - PaymentVerifier reads NullifierRegistryV3, the configured orchestrator registry, and the
+    configured MultiAttestationVerifier for both fulfilment proofs (as UPV5 does) and held
+    proofs;
+  - governance owns all three; nothing is pending on the two-step dispute verifier and V3,
+    and PaymentVerifier is single-step.
+
+  The gate does not compare PaymentVerifier's payment methods with UPV5's: a missing
+  method only makes held proofs on that rail revert.
+
+The `.verification` receipt gains `verification.dppv3`: `state`, then the pins file's
+fields. Everything else, including deploy, activation and `base`, stays exact.
+
+Set `stack` from the staging deployment records and `keccak256(eth_getCode)` after the
+passive deployment and before the first step. Use the same two commits each time: the tool
+change, then a manifest-only commit that sets `executionToolCommit` to it. Consumers pin
+the second commit. `yarn test:orchestrator-v4-staging-dppv3-fork`, with
+`O4_DPPV3_FORK_RPC_URL` set to a local anvil fork of Base, runs the whole gate through
+every state.

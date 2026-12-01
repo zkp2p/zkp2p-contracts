@@ -6,7 +6,7 @@ import { BigNumber, Contract, ContractFactory, VoidSigner, Wallet, constants, pr
 import type { HardhatRuntimeEnvironment } from "hardhat/types";
 import { SourceVerificationError, verifySources } from "./verify-orchestrator-v4-source";
 import { zeroImmutableValues } from "../deployments/canonicalDeployment";
-import { STAGING_ALLOWANCE, assertReleaseProvenance, releasePaths } from "./orchestrator-v4-provenance";
+import { STAGING_ALLOWANCE, STAGING_DPPV3, assertReleaseProvenance, releasePaths } from "./orchestrator-v4-provenance";
 
 const ZERO = constants.AddressZero;
 const REQUIRED_REGISTRY_OWNERS = ["OrchestratorRegistry", "PaymentVerifierRegistry", "NullifierRegistryV2", "DisputeNullifierRegistry"] as const;
@@ -119,9 +119,11 @@ export function validateStagingAllowance(value: unknown, c: ReleaseConfig): asse
  * Staging's UPV5 cutover moved every route from UPV4 to UPV5, the sole payment-writer role from UPV4 on
  * NullifierRegistryV2 to UPV5 on NullifierRegistryV3, and DisputeProtectionPolicyV2 to DisputeVerifierV2.
  * All or nothing: false while none of it has happened, so the release checks apply exactly; true only for the
- * complete cutover onto the pinned, correctly wired stack; any partial state fails.
+ * complete cutover onto the pinned, correctly wired stack; any partial state fails. `dppv3PaymentVerifier` is the
+ * pinned DPPV3 PaymentVerifier, if any: the DPPV3 authorise batch appends it to NullifierRegistryV3's writers after
+ * UPV5, and verifyStagingDppv3 then requires that exact list for authorised and mounted.
  */
-async function assertStagingUpv5Cutover(hre: HardhatRuntimeEnvironment, m: Manifest, pins: StagingAllowance["upv5Cutover"], live: Awaited<ReturnType<typeof inspect>>): Promise<boolean> {
+async function assertStagingUpv5Cutover(hre: HardhatRuntimeEnvironment, m: Manifest, pins: StagingAllowance["upv5Cutover"], live: Awaited<ReturnType<typeof inspect>>, dppv3PaymentVerifier?: string): Promise<boolean> {
   const c = m.configuration, provider = hre.ethers.provider, at = { blockTag: live.blockNumber };
   for (const name of UPV5_CUTOVER_PINS)
     check(same(utils.keccak256(await provider.getCode(pins[name].address, live.blockNumber)), pins[name].runtimeCodeHash), `Staging allowance ${name} bytecode differs from its pin`);
@@ -135,7 +137,8 @@ async function assertStagingUpv5Cutover(hre: HardhatRuntimeEnvironment, m: Manif
   const selected = same(await new Contract(policy.address, ["function disputeVerifier() view returns(address)"], provider).disputeVerifier(at), disputeVerifier.address);
   if (live.nullifierWriters.length > 0 && writers.length === 0 && routed === 0 && !selected) return false;
   check(live.nullifierWriters.length === 0 && writers.some((writer) => same(writer, upv5.address)) && routed === live.paymentMethods.length && selected, "Staging UPV5 cutover is incomplete");
-  check(writers.length === 1, "UPV5 must be the only NullifierRegistryV3 writer");
+  check(writers.length === 1 || (dppv3PaymentVerifier !== undefined && equal(writers, [upv5.address, dppv3PaymentVerifier])),
+    "UPV5 must be the only NullifierRegistryV3 writer, or be followed by the pinned DPPV3 PaymentVerifier");
   const expectedFields: Array<[Contract, string, string]> = [
     [registry, "predecessor", c.existing.NullifierRegistryV2.address], [registry, "owner", c.governance],
     [upv5, "nullifierRegistry", registry.address], [upv5, "orchestratorRegistry", c.existing.OrchestratorRegistry.address], [upv5, "attestationVerifier", c.existing.MultiAttestationVerifier.address], [upv5, "owner", c.governance],
@@ -144,6 +147,87 @@ async function assertStagingUpv5Cutover(hre: HardhatRuntimeEnvironment, m: Manif
   for (const [contract, field, expected] of expectedFields) check(same(await contract[field](at), expected), `${contract.address} ${field} mismatch`);
   check(equal(await upv5.getPaymentMethods(at), c.paymentMethods.map((method) => method.method)), "UPV5 method catalog mismatch");
   return true;
+}
+
+const DPPV3_CONTRACTS = ["disputeVerifierV2ForDppV3", "paymentVerifier", "disputeProtectionPolicyV3"] as const;
+type Dppv3Stack = Record<typeof DPPV3_CONTRACTS[number], Pick<Pin, "address" | "runtimeCodeHash">>;
+type StagingDppv3 = { version: 1; environment: "base_staging"; chainId: number; stack: Dppv3Stack | null };
+export enum Dppv3State { Untouched = "untouched", Authorised = "authorised", Mounted = "mounted" }
+type StagingDppv3Receipt = StagingDppv3 & ({ state: Dppv3State.Untouched } | { state: Dppv3State.Authorised | Dppv3State.Mounted; stack: Dppv3Stack });
+
+export function validateStagingDppv3(value: unknown, c: ReleaseConfig, allowance: StagingAllowance, deployed: Manifest["contracts"]): asserts value is StagingDppv3 {
+  const invalid = "Invalid staging DPPV3 pins";
+  const hasKeys = (obj: unknown, keys: readonly string[]): boolean => typeof obj === "object" && obj !== null && !Array.isArray(obj)
+    && Object.keys(obj).length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(obj, key));
+  const validAddress = (address: unknown): address is string => typeof address === "string" && utils.isHexString(address, 20) && utils.isAddress(address) && !same(address, ZERO);
+  check(c.environment === "base_staging" && hasKeys(value, ["version", "environment", "chainId", "stack"]), invalid);
+  const pins = value as StagingDppv3;
+  check(pins.version === 1 && pins.environment === "base_staging" && pins.chainId === c.chainId, invalid);
+  const stack = pins.stack;
+  if (stack === null) return;
+  check(hasKeys(stack, DPPV3_CONTRACTS), invalid);
+  const occupied = new Set([
+    ...Object.values(c.existing).map((pin) => pin.address), ...Object.values(deployed).map((pin) => pin.address),
+    ...UPV5_CUTOVER_PINS.map((name) => allowance.upv5Cutover[name].address), allowance.signalPolicy.address, allowance.arbitrator.address,
+  ].map((address) => address.toLowerCase()));
+  for (const name of DPPV3_CONTRACTS) {
+    const pin = stack[name];
+    check(hasKeys(pin, ["address", "runtimeCodeHash"]) && validAddress(pin.address) && !occupied.has(pin.address.toLowerCase())
+      && typeof pin.runtimeCodeHash === "string" && utils.isHexString(pin.runtimeCodeHash, 32), invalid);
+    occupied.add(pin.address.toLowerCase());
+  }
+}
+
+/**
+ * Staging authorises DisputeProtectionPolicyV3 as a vault controller and dispute writer, and its PaymentVerifier as a
+ * NullifierRegistryV3 writer, then mounts V3 on O4. Exactly three states verify; any other combination fails. With no
+ * pinned stack the unchanged release checks allow only untouched.
+ */
+export async function verifyStagingDppv3(hre: HardhatRuntimeEnvironment, m: Manifest, value: unknown, live: Awaited<ReturnType<typeof inspect>>, allowance: StagingAllowance, cutoverComplete: boolean): Promise<StagingDppv3Receipt> {
+  const c = m.configuration;
+  validateStagingDppv3(value, c, allowance, m.contracts);
+  const stack = value.stack;
+  if (stack === null) return { state: Dppv3State.Untouched, ...value };
+  const provider = hre.ethers.provider, at = { blockTag: live.blockNumber };
+  for (const name of DPPV3_CONTRACTS) {
+    const code = await provider.getCode(stack[name].address, live.blockNumber);
+    check(code !== "0x" && same(utils.keccak256(code), stack[name].runtimeCodeHash), `Staging DPPV3 ${name} bytecode differs from its pin`);
+  }
+  const { OrchestratorV4, StakeVaultV2, DisputeProtectionPolicyV2 } = m.contracts;
+  check(OrchestratorV4 && StakeVaultV2 && DisputeProtectionPolicyV2, "Missing deployed O4 dispute stack");
+  const v2 = DisputeProtectionPolicyV2.address, v3 = stack.disputeProtectionPolicyV3.address;
+  const vault = new Contract(StakeVaultV2.address, ["function isController(address) view returns(bool)"], provider);
+  const o4 = new Contract(OrchestratorV4.address, ["function settlementPolicy() view returns(address)"], provider);
+  const [selected, v2Controller, v3Controller] = await Promise.all([o4.settlementPolicy(at), vault.isController(v2, at), vault.isController(v3, at)]);
+  const writers = [...c.retainedDisputeWriters, v2], paymentVerifier = stack.paymentVerifier.address;
+  const { nullifierRegistryV3, unifiedPaymentVerifierV5, disputeVerifierV2 } = allowance.upv5Cutover;
+  const registryV3 = new Contract(nullifierRegistryV3.address, ["function getWriters() view returns(address[])"], provider);
+  const paymentWriters: string[] = await registryV3.getWriters(at);
+  const paymentWriter = paymentWriters.some((writer) => same(writer, paymentVerifier));
+  const invalidState = "Staging DPPV3 state is not untouched, authorised or mounted";
+  check(v2Controller && !writers.some((writer) => same(writer, v3)), invalidState);
+  if (same(selected, v2) && !v3Controller && equal(live.disputeWriters, writers) && !paymentWriter) return { state: Dppv3State.Untouched, ...value };
+  check(v3Controller && paymentWriter && equal(live.disputeWriters, [...writers, v3]) && (same(selected, v2) || same(selected, v3)), invalidState);
+  check(cutoverComplete, "Staging DPPV3 requires the complete UPV5 cutover");
+  // UPV5 keeps fulfilling every order; PaymentVerifier only ties held proofs to fulfilled orders.
+  check(equal(paymentWriters, [unifiedPaymentVerifierV5.address, paymentVerifier]), invalidState);
+
+  const checkAddresses = async (address: string, fields: Record<string, string>) => {
+    const contract = new Contract(address, Object.keys(fields).map((field) => `function ${field}() view returns(address)`), provider);
+    for (const [field, expected] of Object.entries(fields)) check(same(await contract[field](at), expected), `${address} ${field} mismatch`);
+  };
+  const owned = { owner: c.governance, pendingOwner: ZERO };
+  // Validation already rejected colliding pins, so these fields keep V2's dispute verifier, V3's and the PaymentVerifier distinct.
+  await checkAddresses(v2, { disputeVerifier: disputeVerifierV2.address });
+  await checkAddresses(v3, { stakeVault: vault.address, disputeVerifier: stack.disputeVerifierV2ForDppV3.address, paymentVerifier,
+    disputeNullifierRegistry: c.existing.DisputeNullifierRegistry.address, orchestratorRegistry: c.existing.OrchestratorRegistry.address, ...owned });
+  // Disputes, fulfilment and held proofs all trust UPV5's MultiAttestationVerifier, so support's key can also end holds.
+  const attestor = c.existing.MultiAttestationVerifier.address, registry = nullifierRegistryV3.address;
+  await checkAddresses(stack.disputeVerifierV2ForDppV3.address, { nullifierRegistry: registry, attestationVerifier: attestor, ...owned });
+  // Single-step Ownable, so no pendingOwner.
+  await checkAddresses(paymentVerifier, { nullifierRegistry: registry, orchestratorRegistry: c.existing.OrchestratorRegistry.address,
+    attestationVerifier: attestor, heldAttestationVerifier: attestor, owner: c.governance });
+  return { state: same(selected, v3) ? Dppv3State.Mounted : Dppv3State.Authorised, ...value, stack };
 }
 
 async function existing(hre: HardhatRuntimeEnvironment, c: ReleaseConfig, name: string): Promise<Contract> {
@@ -544,14 +628,21 @@ function assertLegacyDrained(c: ReleaseConfig, snapshot: Awaited<ReturnType<type
   }
 }
 
-export async function verifySuite(hre: HardhatRuntimeEnvironment, journal: TransactionJournal, active: boolean, allowance?: StagingAllowance): Promise<void> {
+export async function verifySuite(hre: HardhatRuntimeEnvironment, journal: TransactionJournal, active: boolean, allowance?: StagingAllowance, stagingDppv3?: unknown): Promise<void> {
   const m = journal.manifest, c = m.configuration;
+  check(stagingDppv3 === undefined || (c.environment === "base_staging" && active && allowance !== undefined), "DPPV3 verification requires active staging and its allowance");
   if (allowance !== undefined) validateStagingAllowance(allowance, c);
   const live = await inspect(hre, c);
   if (allowance) for (const name of ["signalPolicy", "arbitrator"] as const)
     check(same(utils.keccak256(await hre.ethers.provider.getCode(allowance[name].address, live.blockNumber)), allowance[name].runtimeCodeHash), `Staging allowance ${name} bytecode differs from its pin`);
   const upv4 = m.contracts.UnifiedPaymentVerifierV4?.address;
-  const cutover = allowance && upv4 && await assertStagingUpv5Cutover(hre, m, allowance.upv5Cutover, live) ? allowance.upv5Cutover : undefined;
+  let dppv3PaymentVerifier: string | undefined;
+  if (stagingDppv3 !== undefined && allowance !== undefined) {
+    validateStagingDppv3(stagingDppv3, c, allowance, m.contracts);
+    dppv3PaymentVerifier = stagingDppv3.stack?.paymentVerifier.address;
+  }
+  const cutover = allowance && upv4 && await assertStagingUpv5Cutover(hre, m, allowance.upv5Cutover, live, dppv3PaymentVerifier) ? allowance.upv5Cutover : undefined;
+  const dppv3 = stagingDppv3 === undefined || allowance === undefined ? undefined : await verifyStagingDppv3(hre, m, stagingDppv3, live, allowance, cutover !== undefined);
   // Normalize only reviewed staging differences; every other baseline field must still match exactly.
   const snapshot = allowance ? {
     ...live,
@@ -562,6 +653,8 @@ export async function verifySuite(hre: HardhatRuntimeEnvironment, journal: Trans
     paymentMethods: cutover && upv4 ? live.paymentMethods.map((route) => ({ ...route, verifier: upv4 })) : live.paymentMethods,
     nullifierWriters: cutover && upv4 ? [upv4] : live.nullifierWriters.filter((writer) => !same(writer, allowance.arbitrator.address)),
     attestation: { ...live.attestation, witnesses: live.attestation.witnesses.filter((witness: string) => !allowance.attestationWitnesses.some((added) => same(witness, added))) },
+    // The classification already proved the exact ordered writer list; drop only V3's final entry.
+    disputeWriters: dppv3 && dppv3.state !== Dppv3State.Untouched ? live.disputeWriters.slice(0, -1) : live.disputeWriters,
   } : live;
   if (active || c.environment === "base") assertRegistryOwnership(snapshot);
   assertBaseline(c, snapshot, m);
@@ -578,7 +671,7 @@ export async function verifySuite(hre: HardhatRuntimeEnvironment, journal: Trans
   // The bonded-release policy may replace the release policy only with the same gating service and whitelist.
   const policy = allowance && same(await o.signalPolicy(), allowance.signalPolicy.address) ? signal.attach(allowance.signalPolicy.address) : signal;
   const expectedFields: Array<[Contract, string, string]> = [
-    [o, "signalPolicy", policy.address], [o, "settlementPolicy", p.address],
+    [o, "signalPolicy", policy.address], [o, "settlementPolicy", dppv3?.state === Dppv3State.Mounted ? dppv3.stack.disputeProtectionPolicyV3.address : p.address],
     [o, "escrowRegistry", c.existing.EscrowRegistry.address], [o, "paymentVerifierRegistry", c.existing.PaymentVerifierRegistry.address],
     [policy, "gatingService", c.gatingService], [policy, "whitelistPolicy", contracts.WhitelistPolicyV2.address],
     [o, "protocolFeeRecipient", c.protocolFeeRecipient], [vault, "stakeToken", c.stakeToken], [p, "stakeVault", vault.address],
@@ -606,6 +699,7 @@ export async function verifySuite(hre: HardhatRuntimeEnvironment, journal: Trans
     check(equal(snapshot.disputeWriters, [...c.retainedDisputeWriters, p.address]), "Policy writer missing or predecessor writer changed");
   }
   m.verification = { ...m.verification, verifiedAtBlock: snapshot.blockNumber, active, bytecode: true, constructors: true, wiring: true, newContractOwnership: true, governance: snapshot.requiredOwnershipChanges.length === 0, pendingRegistryOwnership: snapshot.requiredOwnershipChanges, paymentCatalog: true, escrowCompatible: true, predecessorPreserved: true };
+  if (dppv3) m.verification.dppv3 = dppv3;
   journal.save();
 }
 
@@ -682,10 +776,12 @@ async function main(): Promise<void> {
       const value: unknown = JSON.parse(readFileSync(resolve(STAGING_ALLOWANCE), "utf8"));
       validateStagingAllowance(value, c); allowance = value;
     }
-    if (action === "verify") await verifySuite(hre, journal, true, allowance);
+    const activeVerification = action === "verify" || (action === "verify-source" && manifest.verification.active === true);
+    const stagingDppv3: unknown = environment === "base_staging" && activeVerification ? JSON.parse(readFileSync(resolve(STAGING_DPPV3), "utf8")) : undefined;
+    if (action === "verify") await verifySuite(hre, journal, true, allowance, stagingDppv3);
     if (action === "verify-source") {
       const apiKey = process.env.ETHERSCAN_API_KEY; check(apiKey, "ETHERSCAN_API_KEY is unavailable");
-      await verifySuite(hre, journal, manifest.verification.active === true, allowance);
+      await verifySuite(hre, journal, manifest.verification.active === true, allowance, stagingDppv3);
       manifest.verification.sources = await verifySources(hre, manifest, apiKey); journal.save();
     }
     console.log(JSON.stringify({ manifest: journal.path, sourceCommit: manifest.sourceCommit, contracts: manifest.contracts, verification: manifest.verification }, null, 2));

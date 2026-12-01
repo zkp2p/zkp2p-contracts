@@ -1,0 +1,1602 @@
+{
+  "source": "kartik/dppv3@6de50af4a79a3b12f24a462432bdae61e30377dc",
+  "DisputeProtectionPolicyV3": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_owner",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IStakeVaultV2",
+            "name": "_stakeVault",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IDisputeVerifier",
+            "name": "_disputeVerifier",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IPaymentVerifierV3",
+            "name": "_paymentVerifier",
+            "type": "address"
+          },
+          {
+            "internalType": "contract INullifierRegistry",
+            "name": "_disputeNullifierRegistry",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IOrchestratorRegistry",
+            "name": "_orchestratorRegistry",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "dependency",
+            "type": "address"
+          }
+        ],
+        "name": "InvalidContract",
+        "type": "error"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "window",
+            "type": "uint256"
+          }
+        ],
+        "name": "InvalidDisputeWindow",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "OwnershipRenunciationDisabled",
+        "type": "error"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "expected",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "actual",
+            "type": "bytes32"
+          }
+        ],
+        "name": "PaymentMethodMismatch",
+        "type": "error"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint256",
+            "name": "releaseAmount",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "provenAmount",
+            "type": "uint256"
+          }
+        ],
+        "name": "ReleaseNotCovered",
+        "type": "error"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "caller",
+            "type": "address"
+          }
+        ],
+        "name": "UnauthorizedDepositor",
+        "type": "error"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "caller",
+            "type": "address"
+          }
+        ],
+        "name": "UnauthorizedOrchestrator",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "ZeroAddress",
+        "type": "error"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "enum IDisputeProtectionPolicyV3.SkipReason",
+            "name": "reason",
+            "type": "uint8"
+          }
+        ],
+        "name": "BackingSkipped",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "stakeOwner",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "depositor",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "compensatedAmount",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "disputeId",
+            "type": "bytes32"
+          }
+        ],
+        "name": "DisputeResolved",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "enum IDisputeProtectionPolicyV3.SkipReason",
+            "name": "reason",
+            "type": "uint8"
+          }
+        ],
+        "name": "DisputeSkipped",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "previousVerifier",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newVerifier",
+            "type": "address"
+          }
+        ],
+        "name": "DisputeVerifierUpdated",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint64",
+            "name": "dueAt",
+            "type": "uint64"
+          }
+        ],
+        "name": "HeldPaymentProven",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "previousOwner",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newOwner",
+            "type": "address"
+          }
+        ],
+        "name": "OwnershipTransferStarted",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "previousOwner",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newOwner",
+            "type": "address"
+          }
+        ],
+        "name": "OwnershipTransferred",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "previousVerifier",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newVerifier",
+            "type": "address"
+          }
+        ],
+        "name": "PaymentVerifierUpdated",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "enum IDisputeProtectionPolicyV3.SkipReason",
+            "name": "reason",
+            "type": "uint8"
+          }
+        ],
+        "name": "ProofSkipped",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "stakeOwner",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          }
+        ],
+        "name": "ProtectionBacked",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "depositor",
+            "type": "address"
+          }
+        ],
+        "name": "ProtectionOpened",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "ProtectionReleased",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "depositor",
+            "type": "address"
+          }
+        ],
+        "name": "ProtectionWaived",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "enum IDisputeProtectionPolicyV3.SkipReason",
+            "name": "reason",
+            "type": "uint8"
+          }
+        ],
+        "name": "ReleaseSkipped",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "owner",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint64",
+            "name": "maturesAt",
+            "type": "uint64"
+          }
+        ],
+        "name": "RemainderRelocked",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "WaiveSkipped",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "MAX_DISPUTE_WINDOW",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "RELEASE_SHARE_CURRENCY",
+        "outputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "acceptOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32[]",
+            "name": "_intentHashes",
+            "type": "bytes32[]"
+          }
+        ],
+        "name": "backWithStake",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "disputeNullifierRegistry",
+        "outputs": [
+          {
+            "internalType": "contract INullifierRegistry",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "disputeVerifier",
+        "outputs": [
+          {
+            "internalType": "contract IDisputeVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "_intentHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "getProtection",
+        "outputs": [
+          {
+            "components": [
+              {
+                "internalType": "address",
+                "name": "depositor",
+                "type": "address"
+              },
+              {
+                "internalType": "bool",
+                "name": "deferredPayout",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "paymentMethod",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "releaseAt",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint256",
+                "name": "releaseAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bool",
+                "name": "partiallyDisputed",
+                "type": "bool"
+              }
+            ],
+            "internalType": "struct IDisputeProtectionPolicyV3.Protection",
+            "name": "",
+            "type": "tuple"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "address",
+                "name": "token",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "taker",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "recipient",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "depositor",
+                "type": "address"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "paymentMethod",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256",
+                "name": "releaseAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "netAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "settlementData",
+                "type": "bytes"
+              }
+            ],
+            "internalType": "struct IIntentSettlementPolicy.SettlementContext",
+            "name": "_context",
+            "type": "tuple"
+          }
+        ],
+        "name": "onDeferredPayoutFunded",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "orchestratorRegistry",
+        "outputs": [
+          {
+            "internalType": "contract IOrchestratorRegistry",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "paymentVerifier",
+        "outputs": [
+          {
+            "internalType": "contract IPaymentVerifierV3",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "pendingOwner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes",
+                "name": "paymentProof",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "data",
+                "type": "bytes"
+              }
+            ],
+            "internalType": "struct IPaymentVerifierV2.VerifyPaymentData[]",
+            "name": "_proofs",
+            "type": "tuple[]"
+          }
+        ],
+        "name": "proveHeldPayments",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32[]",
+            "name": "_intentHashes",
+            "type": "bytes32[]"
+          }
+        ],
+        "name": "release",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "renounceOwnership",
+        "outputs": [],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_verifier",
+            "type": "address"
+          }
+        ],
+        "name": "setDisputeVerifier",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_verifier",
+            "type": "address"
+          }
+        ],
+        "name": "setPaymentVerifier",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "address",
+                "name": "token",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "taker",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "recipient",
+                "type": "address"
+              },
+              {
+                "internalType": "address",
+                "name": "depositor",
+                "type": "address"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "paymentMethod",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256",
+                "name": "releaseAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "netAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes",
+                "name": "settlementData",
+                "type": "bytes"
+              }
+            ],
+            "internalType": "struct IIntentSettlementPolicy.SettlementContext",
+            "name": "_context",
+            "type": "tuple"
+          }
+        ],
+        "name": "settleIntent",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "deferralVault",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "stakeVault",
+        "outputs": [
+          {
+            "internalType": "contract IStakeVaultV2",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "dataHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes[]",
+                "name": "signatures",
+                "type": "bytes[]"
+              },
+              {
+                "internalType": "bytes",
+                "name": "data",
+                "type": "bytes"
+              }
+            ],
+            "internalType": "struct IDisputeVerifier.DisputeAttestation[]",
+            "name": "_attestations",
+            "type": "tuple[]"
+          }
+        ],
+        "name": "submitDisputes",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "newOwner",
+            "type": "address"
+          }
+        ],
+        "name": "transferOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32[]",
+            "name": "_intentHashes",
+            "type": "bytes32[]"
+          }
+        ],
+        "name": "waive",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x60e034620001e957601f6200287938819003918201601f19168301916001600160401b03831184841017620001ee5780849260c094604052833981010312620001e95780516001600160a01b03808216808303620001e95760208401519382851694858103620001e957604082015190848216809203620001e957606083015192858416809403620001e95760808101519486861691828703620001e95760a0015196871690818803620001e957620000b83362000204565b600160025515620001d757620000f1620000f792620000db620001209b62000252565b620000e68662000252565b620000f18762000252565b62000252565b60805260018060a01b031990816003541617600355600454161760045560a05260c05262000204565b6040516125f290816200028782396080518181816107a501528181610a0b01528181610b6c01528181610f7601528181610ff90152818161105701528181611172015281816111d1015281816112670152818161157f015281816117aa01528181611820015281816118b00152818161190801528181611cf201528181611df701528181611e8d0152611fd5015260a05181818161073301526116ff015260c0518181816101c0015281816106ef0152610b0a0152f35b60405163d92e233d60e01b8152600490fd5b600080fd5b634e487b7160e01b600052604160045260246000fd5b60018060a01b031990816001541660015560005460018060a01b038092168093821617600055167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0600080a3565b6001600160a01b038116908115620001d7573b156200026e5750565b60249060405190633b00592160e21b82526004820152fdfe60806040908082526004908136101561001757600080fd5b600092833560e01c91826307a8e84e14610c6b575081631b0109a614610ad757816328ff879f14610aae5781632d5b449114610a3a5781632d788333146109f657816332ba8d07146109cd5781633a8a3cbe1461076257816341bbc0831461071e5781635e785905146106da57816367e5f9a714610666578163715018a61461063d57816373273ab614610602578163794caf29146104f957816379ba50971461043957816380cbc6fa1461041b5781638da5cb5b146103f3578163a950051c1461037a578163abed3b271461030e578163d95f275914610296578163e30c39781461026d578163e8f20c3e14610189575063f2fde38b1461011857600080fd5b3461018557602036600319011261018557356001600160a01b038181169182900361018157610145610daf565b600180546001600160a01b031916831790558254167f38d16b8cac22d99fc7c124b9cd0de2d3fa1faef420bfe791d8c362d765e227008380a380f35b8280fd5b5080fd5b905082346102575761019a36610d48565b825163d701dcbd60e01b8152338186015290936001600160a01b039290916020816024817f000000000000000000000000000000000000000000000000000000000000000088165afa918215610262578092610223575b50501561020c5750610204602093610f21565b915191168152f35b6024908351906308fffdfd60e21b82523390820152fd5b9091506020823d821161025a575b8161023e60209383610e66565b81010312610257575061025090610e87565b85806101f1565b80fd5b3d9150610231565b8551903d90823e3d90fd5b83903461018557816003193601126101855760015490516001600160a01b039091168152602090f35b505034610185576020366003190112610185576001600160a01b038135818116929083810361030a576102d0906102cb610daf565b61255d565b80546001600160a01b031981168417909155167f2d608369eafd50ea2621550d97e041eabefa7033fa2e98933f7166e0b6eeae718380a380f35b8480fd5b505034610185576020366003190112610185578035906001600160401b0382116101815761033e91369101610d7f565b61034661136c565b825b8181106103585783600160025580f35b8061037061036a6103759385876113e5565b35611cb3565b6113c0565b610348565b50503461018557602036600319011261018557356001600160a01b03818116918281036103ef576103ad906102cb610daf565b600354826bffffffffffffffffffffffff60a01b821617600355167ff770c25506cbd44ff51f586aa1c7b778e8cec717cf608e4241912547c8db36238380a380f35b8380fd5b839034610185578160031936011261018557905490516001600160a01b039091168152602090f35b8390346101855781600319360112610185576020905162ed4e008152f35b905034610181578260031936011261018157600154916001600160a01b039133838516036104a45750506001600160a01b031991821660015582543392811683178455167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08380a380f35b906020608492519162461bcd60e51b8352820152602960248201527f4f776e61626c6532537465703a2063616c6c6572206973206e6f7420746865206044820152683732bb9037bbb732b960b91b6064820152fd5b905034610181576020806003193601126103ef5782356001600160401b03811161030a5761052a9036908501610d7f565b61053593919361136c565b855b8181106105475786600160025580f35b6105528183876113e5565b3580885260058552838820546001600160a01b03811680156105d2578033036105b5579160ff610370926105b09594837fc0cee7b01fc5a5f6483442a17f21c7dd79812d82b0d5017e61c60a376e2ff0208e80a360a01c1690611dd0565b610537565b85516349cbdfb560e11b8152808a01849052336024820152604490fd5b5050906105b0917f86de54f288aeac4d9f063c619825de9df5ce09c6be0e426287a1ae6af1d963e38980a26113c0565b839034610185578160031936011261018557602090517fe1b0719434cd428cca88b314ec1e83cc08f9706f29e980fd90ba615c15bfd5bb8152f35b9050823461025757806003193601126102575750610659610daf565b516310e83c2760e21b8152fd5b505034610185576020366003190112610185578035906001600160401b0382116101815761069691369101610d7f565b9061069f61136c565b825b8281106106b15783600160025580f35b8060051b82013590607e198336030182121561030a576103706106d59284016114d2565b6106a1565b839034610185578160031936011261018557517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b839034610185578160031936011261018557517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b9190503461018157602091826003193601126103ef5781356001600160401b03811161030a576107989092919236908301610d7f565b9190926107a361136c565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b031692865b8181106107e05787600160025580f35b6107eb8183886113e5565b35908189526005885283892089855163ed5e843760e01b815284888201528060609384828c60249485915afa9283156109c3578495859461098b575b50506108338382611f1e565b90610948575080549460ff8660a81c1660001461093c57945b60ff60a01b19169055893b156101815787516374d4b9a960e01b8152808a01879052908390829081838e5af180156109325790839161091e575b5050883b15610185578185896108b186948b5195869485946301767f3560e71b865233908601610eee565b0381838d5af18015610914576108fc575b50506108f79285519182527f41de542fc6c6c1a46ff9b6e484f08a47b2fe51f5a06e796ead356b25d2a152f68a3393a36113c0565b6107d0565b61090590610e38565b6109105789386108c2565b8980fd5b87513d84823e3d90fd5b61092790610e38565b610185578138610886565b88513d85823e3d90fd5b5060028101549461084c565b89516108f79896507faaaedaaf78b3ddc2f605295698befb62479dcb00894c1c9cc282c53c594bbe169550935083925061098391508261140b565b0390a26113c0565b6109b09396508091929450903d106109bc575b6109a88183610e66565b810190611434565b94915093913880610827565b503d61099e565b89513d86823e3d90fd5b83903461018557816003193601126101855760035490516001600160a01b039091168152602090f35b839034610185578160031936011261018557517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b505034610185576020366003190112610185578035906001600160401b03821161018157610a6a91369101610d7f565b90610a7361136c565b825b828110610a855783600160025580f35b8060051b82013590605e198336030182121561030a57610370610aa9928401611f9d565b610a75565b919050346101815782600319360112610181575490516001600160a01b03909116815260209150f35b8391503461018557610ae836610d48565b815163d701dcbd60e01b815233858201526001600160a01b03906020816024817f000000000000000000000000000000000000000000000000000000000000000086165afa908115610c61578591610c28575b5015610c125790839460209492610b5061136c565b610b5e610100840184610e94565b90809791810103126103ef577f00000000000000000000000000000000000000000000000000000000000000001690610bb1610b9c60608501610ec6565b966001600160401b03809135169042166125a1565b95823b1561030a578490610be08751988996879586946335ed67a960e11b865260e08301359235918601610eee565b03925af1908115610c095750610bfa575b50600160025580f35b610c0390610e38565b81610bf1565b513d84823e3d90fd5b82516308fffdfd60e21b81523381870152602490fd5b90506020813d8211610c59575b81610c4260209383610e66565b8101031261030a57610c5390610e87565b86610b3b565b3d9150610c35565b84513d87823e3d90fd5b90929150346103ef5760203660031901126103ef579282918160a086610c9260c098610e07565b8281528260208201528286820152826060820152826080820152015235815260056020522080549060018060a01b038216926002600183015492015491815191610cdb83610e07565b858352602083019160ff8660a01c1615158352818401908152606084019260ff60a06001600160401b0396878a60b01c16875260808101988952019760a81c16151587528251978852511515602088015251908601525116606084015251608083015251151560a0820152f35b60031990602081830112610d7a57600435916001600160401b038311610d7a578261012092030112610d7a5760040190565b600080fd5b9181601f84011215610d7a578235916001600160401b038311610d7a576020808501948460051b010111610d7a57565b6000546001600160a01b03163303610dc357565b606460405162461bcd60e51b815260206004820152602060248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152fd5b60c081019081106001600160401b03821117610e2257604052565b634e487b7160e01b600052604160045260246000fd5b6001600160401b038111610e2257604052565b604081019081106001600160401b03821117610e2257604052565b90601f801991011681019081106001600160401b03821117610e2257604052565b51908115158203610d7a57565b903590601e1981360301821215610d7a57018035906001600160401b038211610d7a57602001918136038313610d7a57565b356001600160a01b0381168103610d7a5790565b51906001600160a01b0382168203610d7a57565b6001600160a01b039091168152602081019190915260408101919091526001600160401b03909116606082015260800190565b9060009160006020610f37610100840184610e94565b9080929181010312610d7a5762ed4e008135116113535780351561130857610f6160208401610ec6565b60405163051ed6a360e41b81526020816004817f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165afa90811561125757600091611311575b506001600160a01b0390811691160361130857610fce60408401610ec6565b604051638338bd4960e01b81526001600160a01b0391821660048201529190602090839060249082907f0000000000000000000000000000000000000000000000000000000000000000165afa918215611257576000926112cc575b5060405163fa6739c160e01b81526001600160a01b038381166004830152909190602090839060249082907f0000000000000000000000000000000000000000000000000000000000000000165afa91821561125757600092611298575b5061109560808601610ec6565b91604051926110a384610e07565b6001600160a01b03908116845260c087013580831060208087019182526000604080890182815260608a0183815260a08e81013560808d01528b8101979097528d35845260059094529120885181549451925193516001600160f01b0319909516961695909517901515841b60ff60a01b161790151560a81b60ff60a81b161760b09190911b67ffffffffffffffff60b01b161782556001600160401b03946002919060808101516001850155015191015560c08601351161126357908061116f9235169042166125a1565b907f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03163b15610d7a576040516301767f3560e71b815291600091839182916111cc919060c08901359089359060048601610eee565b0381837f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165af1801561125757611245575b505b7f40455b9459477e41dbb211aa1fb045316197c807243be1dddf789abafde4bb8d6001600160a01b0361123d60808501610ec6565b1692359180a3565b61124f9150610e38565b600038611206565b6040513d6000823e3d90fd5b50507f00000000000000000000000000000000000000000000000000000000000000006001600160a01b031694506112089050565b9091506020813d6020116112c4575b816112b460209383610e66565b81010312610d7a57519038611088565b3d91506112a7565b9091506020813d602011611300575b816112e860209383610e66565b81010312610d7a576112f990610eda565b903861102a565b3d91506112db565b50600093505050565b90506020813d60201161134b575b8161132c60209383610e66565b81010312610d7a57516001600160a01b0381168103610d7a5738610faf565b3d915061131f565b604051630521274160e51b815290356004820152602490fd5b600280541461137b5760028055565b60405162461bcd60e51b815260206004820152601f60248201527f5265656e7472616e637947756172643a207265656e7472616e742063616c6c006044820152606490fd5b60001981146113cf5760010190565b634e487b7160e01b600052601160045260246000fd5b91908110156113f55760051b0190565b634e487b7160e01b600052603260045260246000fd5b91906020830192600582101561141e5752565b634e487b7160e01b600052602160045260246000fd5b90816060910312610d7a5761144881610eda565b91604060208301519201516001600160401b0381168103610d7a5790565b908060209392818452848401376000828201840152601f01601f1916010190565b9035601e1982360301811215610d7a5701602081359101916001600160401b038211610d7a578136038313610d7a57565b919082039182116113cf57565b8051156113f55760200190565b8035600090815260056020526040812080549290916001600160a01b03841615611c805760a0906115066060840184610e94565b9080939181010312610257576040519160a083018381106001600160401b03821117611c6c5790608091604052803584526020810135602085015260408101356040850152606081013560608501520135608083015260405163ed5e843760e01b81528335600482015260608160248160018060a01b037f0000000000000000000000000000000000000000000000000000000000000000165afa92831561199957829183908495611c47575b5080917fe1b0719434cd428cca88b314ec1e83cc08f9706f29e980fd90ba615c15bfd5bb608082015114611b33575b506003546001880154604080516001623e6a8360e21b03198152600481018290528935604482015260208a0135606482015293926001600160a01b03169190890135368a9003601e1901811215611b2f5789016001600160401b03813511611b2f57803560051b36036020820113611b2f579084916080608484015260c48301813590528a60e4840160e4833560051b8601019260208101918c905b82358210611af25750505050604094926116b485936116a284606087960190611487565b8583036043190160a487015290611466565b90602483015203915afa80156119b85785928691611ab9575b506116d98482936114b8565b9889611a2e5750508635855260056020528460026040822082815582600182015501555b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b031690813b15611a2a578591602483926040519485938492632dea6f9960e11b845260048401525af180156119b857611a17575b5060405161176681610e4b565b60018152845b602081106119f4575060405161178181610e4b565b6001600160a01b038a1681526020810184905261179d826114c5565b526117a7816114c5565b507f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03163b1561030a576040519063bcdded0b60e01b8252858260448101928a356004830152604060248301528051809452602060648301910193835b8181106119c3575092935090915081900381837f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165af180156119b8579085916119a4575b50506040805192835260208301919091526001600160a01b0383811698169188918735917f2ef030cd746710443538050b41d3d8ece075f969198285f7cb87fe5c5d6317589190a4846118ae575b505050505050565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03163b15610185578185849261190360405194859384936301767f3560e71b85528a359060048601610eee565b0381837f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165af1801561199957611985575b50507f58bc33f5731fb84c0c77bd183a689d2cacf022ebdfeb8fb26ec3d78dae30ed42916001600160401b0360409283519586521660208501523592a33880808080806118a6565b61198f8291610e38565b610257578061193d565b6040513d84823e3d90fd5b6119ad90610e38565b6103ef578338611858565b6040513d87823e3d90fd5b855180516001600160a01b0316845260209081015181850152909501948a945086935060409092019160010161180b565b602090604051611a0381610e4b565b87815287838201528282850101520161176c565b611a2390949194610e38565b9238611759565b8580fd5b68ffffffffffffffffff60a81b198b16600160a81b179055604080517fe1b0719434cd428cca88b314ec1e83cc08f9706f29e980fd90ba615c15bfd5bb602082015280820192909252815290506001600160401b036060820190811190821117611aa55760608101604052602081519101206116fd565b634e487b7160e01b85526041600452602485fd5b9250506040823d604011611aea575b81611ad560409383610e66565b8101031261030a5760208251920151386116cd565b3d9150611ac8565b92959650925092602080611b1d60019360e3198d8203018652611b1789848a01611487565b90611466565b96019201920192889594938e9361167e565b8780fd5b915060ff8860a81c16611c0f5760606002880154920151828110600014611c0857915b611b61818484612486565b928115611bf4578209611bce575b8082141580611bbb575b611b8357386115e2565b50505050509150507f1c0afeee21af9d8d1798e5b710c01b546be43b44141c9c18f30ae4f6543e8d35602060405192600284523592a2565b506001600160401b038516421015611b79565b9060018101809111611be05790611b6f565b634e487b7160e01b84526011600452602484fd5b634e487b7160e01b86526012600452602486fd5b5081611b56565b50505050509150507f1c0afeee21af9d8d1798e5b710c01b546be43b44141c9c18f30ae4f6543e8d35602060405192600184523592a2565b91945050611c64915060603d6060116109bc576109a88183610e66565b9390386115b3565b634e487b7160e01b83526041600452602483fd5b92507f1c0afeee21af9d8d1798e5b710c01b546be43b44141c9c18f30ae4f6543e8d3591506020906040519384523592a2565b60008181526005602052604090208054906001600160a01b0380831615611da05760606024916040519283809263ed5e843760e01b82528860048301527f0000000000000000000000000000000000000000000000000000000000000000165afa8015611257576001600160401b0392611d3592600092611d7d575b50611f82565b164210611d4f579060ff611d4d9260a01c1690611dd0565b565b507feba256a6291177aef00b98e5434fb13a9e7cc26ae1b0750179a642db99c15dcb602060405160048152a2565b611d9691925060603d81116109bc576109a88183610e66565b9150509038611d2f565b5050507feba256a6291177aef00b98e5434fb13a9e7cc26ae1b0750179a642db99c15dcb602060405160008152a2565b906000908282526005602052816002604082208281558260018201550155600014611e8b577f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316803b15610185578180916024604051809481936374d4b9a960e01b83528860048401525af1801561199957611e77575b507f6231aa3a6f74e168e5edd33b4be30531b8a66b35f65ef51c09caeed73ee5e909905b80a2565b611e818291610e38565b6102575738611e4f565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316803b156101855781809160246040518094819363722081d160e11b83528860048401525af1801561199957907f6231aa3a6f74e168e5edd33b4be30531b8a66b35f65ef51c09caeed73ee5e9099291611f0f575b50611e73565b611f1890610e38565b38611f09565b80546000938493909290916001600160a01b03811615611f755760a01c60ff1615611f69576001600160401b0391611f5591611f82565b16421015611f5f57565b6001925060029150565b50600193506003925050565b5060019450600093505050565b5460b01c6001600160401b031680611f98575090565b905090565b803560008181526005602052604090819020905163ed5e843760e01b81526004810183905290926001600160a01b03916060816024817f000000000000000000000000000000000000000000000000000000000000000087165afa8015611257576120119160009161241b575b5085611f82565b9161201c838661243d565b906123de57506120906000928392600454169060405194858094819363238e93cd60e21b8352602060048401528a602484015261207e6120736120626020840184611487565b606060448801526084870191611466565b916040810190611487565b84830360231901606486015290611466565b03925af1908115611257576000906000926121ee575b5060808101515160018601548082036121ca5750506040015160028501548082106121a6575050602081805181010312610d7a5760200151906001600160401b038091166120f442826114b8565b83101561217357508142018042116113cf571690827f9f619d8c097dc745c5a518430cff2bd677df126d66c2ecd0ca339d2087caa5706020604051858152a2612149575060ff611d4d925460a01c1690611dd0565b825467ffffffffffffffff60b01b191660b09190911b67ffffffffffffffff60b01b161790915550565b90507f9f619d8c097dc745c5a518430cff2bd677df126d66c2ecd0ca339d2087caa57092935060209150604051908152a2565b60649185916040519263172e85bf60e11b8452600484015260248301526044820152fd5b6064918691604051926372105fff60e11b8452600484015260248301526044820152fd5b9150503d806000833e6122018183610e66565b8181810103906102a08212610d7a576102808212610d7a576040519161222683610e07565b61222f84610e87565b835260208401516020840152604084015160408401526060840151606084015260c0607f19820112610d7a5760405161226781610e07565b6080850151815260a0850151602082015260c0850151604082015260e0850151606082015261014061010092838701516080840152610120928388015160a0820152608087015261013f190112610d7a5760405191826101408101106001600160401b0361014085011117610e225761014083016040526101408601518352610160860151602084015261018086015160408401526101a086015160608401526101c086015160808401526101e086015160a084015261020086015160c084015261022086015160e08401526102408601519083015261234a6102608601610eda565b9082015260a08301526102808301516001600160401b038111610d7a578301818401601f82011215610d7a578051916001600160401b038311610e22576040519461239f601f8501601f191660200187610e66565b8386520160208383010111610d7a5760005b8281106123c9575050602060009184010152386120a6565b806020809284010151828288010152016123b1565b9150507f4d06f31ff99f56a1eb9d91f476d485acd24ee3a2f26afd2b4b25961b6055ceb592935061241691506040519182918261140b565b0390a2565b612434915060603d6060116109bc576109a88183610e66565b9150503861200a565b54600092839290916001600160a01b0381161561247a5760a81c60ff16612470576001600160401b0316421015611f5f57565b5060019250829150565b50600193506000925050565b91600019828409928281029283808610950394808603951461253957848311156124fc578291096001821901821680920460028082600302188083028203028083028203028083028203028083028203028083028203028092029003029360018380600003040190848311900302920304170290565b60405162461bcd60e51b81526020600482015260156024820152744d6174683a206d756c446976206f766572666c6f7760581b6044820152606490fd5b505080925015612547570490565b634e487b7160e01b600052601260045260246000fd5b6001600160a01b03811690811561258f573b156125775750565b60249060405190633b00592160e21b82526004820152fd5b60405163d92e233d60e01b8152600490fd5b9190916001600160401b03808094169116019182116113cf5756fea2646970667358221220375b5c1c48afd0676a8deca7bd4753bdc65b894271401bf4ffe55bd3b15e9ba664736f6c63430008120033"
+  },
+  "PaymentVerifier": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "internalType": "contract IOrchestratorRegistry",
+            "name": "_orchestratorRegistry",
+            "type": "address"
+          },
+          {
+            "internalType": "contract INullifierRegistryV2",
+            "name": "_nullifierRegistry",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IAttestationVerifier",
+            "name": "_attestationVerifier",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IAttestationVerifier",
+            "name": "_heldAttestationVerifier",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "oldVerifier",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newVerifier",
+            "type": "address"
+          }
+        ],
+        "name": "AttestationVerifierUpdated",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "oldVerifier",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newVerifier",
+            "type": "address"
+          }
+        ],
+        "name": "HeldAttestationVerifierUpdated",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "previousOwner",
+            "type": "address"
+          },
+          {
+            "indexed": true,
+            "internalType": "address",
+            "name": "newOwner",
+            "type": "address"
+          }
+        ],
+        "name": "OwnershipTransferred",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "paymentMethod",
+            "type": "bytes32"
+          }
+        ],
+        "name": "PaymentMethodAdded",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "paymentMethod",
+            "type": "bytes32"
+          }
+        ],
+        "name": "PaymentMethodRemoved",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "intentHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "method",
+            "type": "bytes32"
+          },
+          {
+            "indexed": true,
+            "internalType": "bytes32",
+            "name": "currency",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "timestamp",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "paymentId",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "payeeId",
+            "type": "bytes32"
+          }
+        ],
+        "name": "PaymentVerified",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "DOMAIN_SEPARATOR",
+        "outputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "_paymentMethod",
+            "type": "bytes32"
+          }
+        ],
+        "name": "addPaymentMethod",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "attestationVerifier",
+        "outputs": [
+          {
+            "internalType": "contract IAttestationVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "getPaymentMethods",
+        "outputs": [
+          {
+            "internalType": "bytes32[]",
+            "name": "",
+            "type": "bytes32[]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "heldAttestationVerifier",
+        "outputs": [
+          {
+            "internalType": "contract IAttestationVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "name": "isPaymentMethod",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "nullifierRegistry",
+        "outputs": [
+          {
+            "internalType": "contract INullifierRegistryV2",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "orchestratorRegistry",
+        "outputs": [
+          {
+            "internalType": "contract IOrchestratorRegistry",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "paymentMethods",
+        "outputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "_paymentMethod",
+            "type": "bytes32"
+          }
+        ],
+        "name": "removePaymentMethod",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "renounceOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_newVerifier",
+            "type": "address"
+          }
+        ],
+        "name": "setAttestationVerifier",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "_newVerifier",
+            "type": "address"
+          }
+        ],
+        "name": "setHeldAttestationVerifier",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "newOwner",
+            "type": "address"
+          }
+        ],
+        "name": "transferOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes",
+                "name": "paymentProof",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "data",
+                "type": "bytes"
+              }
+            ],
+            "internalType": "struct IPaymentVerifierV2.VerifyPaymentData",
+            "name": "_verifyPaymentData",
+            "type": "tuple"
+          }
+        ],
+        "name": "verifyHeldPayment",
+        "outputs": [
+          {
+            "components": [
+              {
+                "internalType": "bool",
+                "name": "success",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256",
+                "name": "releaseAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "attestedReleaseAmount",
+                "type": "uint256"
+              },
+              {
+                "components": [
+                  {
+                    "internalType": "bytes32",
+                    "name": "method",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "payeeId",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "amount",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "currency",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "timestamp",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "paymentId",
+                    "type": "bytes32"
+                  }
+                ],
+                "internalType": "struct IPaymentVerifierV2.PaymentDetails",
+                "name": "payment",
+                "type": "tuple"
+              },
+              {
+                "components": [
+                  {
+                    "internalType": "bytes32",
+                    "name": "intentHash",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "amount",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "paymentMethod",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "fiatCurrency",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "payeeDetails",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "conversionRate",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "signalTimestamp",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "timestampBuffer",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "payerCommitmentHash",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "address",
+                    "name": "owner",
+                    "type": "address"
+                  }
+                ],
+                "internalType": "struct IPaymentVerifierV2.IntentSnapshot",
+                "name": "intent",
+                "type": "tuple"
+              }
+            ],
+            "internalType": "struct IPaymentVerifierV2.PaymentVerificationResultV2",
+            "name": "result",
+            "type": "tuple"
+          },
+          {
+            "internalType": "bytes",
+            "name": "settlementData",
+            "type": "bytes"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes",
+                "name": "paymentProof",
+                "type": "bytes"
+              },
+              {
+                "internalType": "bytes",
+                "name": "data",
+                "type": "bytes"
+              }
+            ],
+            "internalType": "struct IPaymentVerifierV2.VerifyPaymentData",
+            "name": "_verifyPaymentData",
+            "type": "tuple"
+          }
+        ],
+        "name": "verifyPayment",
+        "outputs": [
+          {
+            "components": [
+              {
+                "internalType": "bool",
+                "name": "success",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "intentHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256",
+                "name": "releaseAmount",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "attestedReleaseAmount",
+                "type": "uint256"
+              },
+              {
+                "components": [
+                  {
+                    "internalType": "bytes32",
+                    "name": "method",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "payeeId",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "amount",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "currency",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "timestamp",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "paymentId",
+                    "type": "bytes32"
+                  }
+                ],
+                "internalType": "struct IPaymentVerifierV2.PaymentDetails",
+                "name": "payment",
+                "type": "tuple"
+              },
+              {
+                "components": [
+                  {
+                    "internalType": "bytes32",
+                    "name": "intentHash",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "amount",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "paymentMethod",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "fiatCurrency",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "payeeDetails",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "conversionRate",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "signalTimestamp",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "uint256",
+                    "name": "timestampBuffer",
+                    "type": "uint256"
+                  },
+                  {
+                    "internalType": "bytes32",
+                    "name": "payerCommitmentHash",
+                    "type": "bytes32"
+                  },
+                  {
+                    "internalType": "address",
+                    "name": "owner",
+                    "type": "address"
+                  }
+                ],
+                "internalType": "struct IPaymentVerifierV2.IntentSnapshot",
+                "name": "intent",
+                "type": "tuple"
+              }
+            ],
+            "internalType": "struct IPaymentVerifierV2.PaymentVerificationResultV2",
+            "name": "result",
+            "type": "tuple"
+          },
+          {
+            "internalType": "bytes",
+            "name": "settlementData",
+            "type": "bytes"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      }
+    ],
+    "bytecode": "0x60e03462000347576001600160401b0390601f620029a538819003918201601f19168301929190848411838510176200034c57816080928492604096875283398101031262000347578051916001600160a01b0380841690818503620003475760209384810151958287169687810362000347576200008e6060620000868886016200037e565b94016200037e565b92600098895460018060a01b03199733898316178c558951918c7f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08a3393169180a33b15620002fa57503b15620002b657841691823b15620002685760805260a0528360015416176001551690813b156200021557600454161760045560168282516200011b8162000362565b828152017f556e69666965645061796d656e74566572696669657200000000000000000000815220926001838351620001548162000362565b82815201603160f81b8152208251938401947f8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f86528385015260608401524660808401523060a084015260a0835260c08301948386109086111762000201575083905251902060c05261261190816200039482396080518181816102d001526105ac015260a0518181816109cf01528181612300015261241a015260c05181818161049c0152611b170152f35b634e487b7160e01b81526041600452602490fd5b825162461bcd60e51b815260048101859052602660248201527f5550563a20496e76616c69642068656c64206174746573746174696f6e2076656044820152653934b334b2b960d11b6064820152608490fd5b865162461bcd60e51b815260048101899052602160248201527f5550563a20496e76616c6964206174746573746174696f6e20766572696669656044820152603960f91b6064820152608490fd5b865162461bcd60e51b815260048101899052601f60248201527f5550563a20496e76616c6964206e756c6c6966696572207265676973747279006044820152606490fd5b62461bcd60e51b8152600481018a9052602260248201527f5550563a20496e76616c6964206f7263686573747261746f7220726567697374604482015261727960f01b6064820152608490fd5b600080fd5b634e487b7160e01b600052604160045260246000fd5b604081019081106001600160401b038211176200034c57604052565b51906001600160a01b0382168203620003475756fe6080604052600436101561001257600080fd5b60003560e01c80630ba207a214610127578063334c2ef3146101225780633644e5151461011d5780633992eaf6146101185780635e78590514610113578063715018a61461010e57806382f6f608146101095780638b90cdc9146101045780638da5cb5b146100ff5780638e3a4f34146100fa5780639072ec4e146100f5578063a1627cd0146100f0578063ae7cde75146100eb578063b4b3c5a0146100e6578063b870676c146100e1578063c8816c42146100dc5763f2fde38b146100d757600080fd5b610add565b6109fe565b6109b9565b610990565b610967565b6108c4565b610893565b6107cc565b6107a3565b610764565b61064a565b6105db565b610596565b6104bf565b610484565b6103a4565b61029e565b6003199060208183011261015d57600435916001600160401b03831161015d578260609203011261015d5760040190565b600080fd5b565b60005b8381106101775750506000910152565b8181015183820152602001610167565b906020916101a081518092818552858086019101610164565b601f01601f1916010190565b61028960a061029b949380511515845260208101516020850152604081015160408501526060810151606085015281608082015180516080870152602081015182870152604081015160c0870152606081015160e0870152608081015161010087015201516101208501520151610140830190805182526020808201519083015260408082015190830152606080820151908301526080808201519083015260a0808201519083015260c0808201519083015260e080820151908301526101008082015190830152610120908101516001600160a01b0316910152565b6102a090816102808201520190610187565b90565b3461015d576102ac3661012c565b6102b4610fcd565b5060405163d701dcbd60e01b81523360048201526020816024817f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165afa90811561039f57600091610371575b501561032c5761031890611089565b90610328604051928392836101ac565b0390f35b60405162461bcd60e51b815260206004820152601a60248201527f4f6e6c79206f7263686573747261746f722063616e2063616c6c0000000000006044820152606490fd5b610392915060203d8111610398575b61038a8183610d01565b81019061101d565b38610309565b503d610380565b611031565b3461015d57602036600319011261015d576004356103c0610ba4565b600090808252600360205260ff60408320541615610429576103f96103ef826000526003602052604060002090565b805460ff19169055565b61040281610d4c565b7f0c831f94d9f98b9753b9607b5f1d9b1758d364178abe6e854ee65e97519c57648280a280f35b60405162461bcd60e51b815260206004820152602260248201527f5550563a205061796d656e74206d6574686f6420646f6573206e6f74206578696044820152611cdd60f21b6064820152608490fd5b600091031261015d57565b3461015d57600036600319011261015d5760206040517f00000000000000000000000000000000000000000000000000000000000000008152f35b3461015d57602036600319011261015d576004356104db610ba4565b600090808252600360205260ff60408320541661054657610516610509826000526003602052604060002090565b805460ff19166001179055565b61051f81610c12565b7fa8b7ef1cdeb8ecb963885f69266685a6c19778bdbe18fd82fb494d536ae5ede88280a280f35b60405162461bcd60e51b815260206004820152602260248201527f5550563a205061796d656e74206d6574686f6420616c72656164792065786973604482015261747360f01b6064820152608490fd5b3461015d57600036600319011261015d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015d57600080600319360112610636576105f5610ba4565b80546001600160a01b03198116825581906001600160a01b03167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08280a380f35b80fd5b6001600160a01b0381160361015d57565b3461015d57602036600319011261015d5760043561066781610639565b61066f610ba4565b6001546001600160a01b0390811691803b156106d557169061069381831415610eb0565b600180546001600160a01b0319166001600160a01b0384161790557f85c440731cd72afaddddb00cf34bebcc2b6d46def5a034a30baef899583e3d15600080a3005b60405162461bcd60e51b815260206004820152602160248201527f5550563a20496e76616c6964206174746573746174696f6e20766572696669656044820152603960f91b6064820152608490fd5b634e487b7160e01b600052603260045260246000fd5b60025481101561075f5760026000526000805160206125bc8339815191520190600090565b610724565b3461015d57602036600319011261015d5760043560025481101561015d5760209060026000526000805160206125bc8339815191520154604051908152f35b3461015d57600036600319011261015d576000546040516001600160a01b039091168152602090f35b3461015d5760206107dc3661012c565b60806108796107e9610fcd565b938361085f61082f61083861080b89983594610806861515611258565b611523565b93610818888601516116e7565b959280839c8894939f60a081019e8f52015261191f565b875151146112a4565b60045461085790610852906001600160a01b031685611a8b565b61103d565b82519061240d565b600185528051828601520191602083519151015190612550565b6040830152516060820152610328604051928392836101ac565b3461015d57602036600319011261015d576004356000526003602052602060ff604060002054166040519015158152f35b3461015d576000806003193601126106365760405180916002549081835260208093018092600283526000805160206125bc83398151915290835b8181106109535750505084610915910385610d01565b60405193838594850191818652518092526040850193925b82811061093c57505050500390f35b83518552869550938101939281019260010161092d565b8254845292860192600192830192016108ff565b3461015d57600036600319011261015d576004546040516001600160a01b039091168152602090f35b3461015d57600036600319011261015d576001546040516001600160a01b039091168152602090f35b3461015d57600036600319011261015d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015d57602036600319011261015d57600435610a1b81610639565b610a23610ba4565b6004546001600160a01b0390811691803b15610a89571690610a4781831415610eb0565b600480546001600160a01b0319166001600160a01b0384161790557f11472809416e5b68050a0a8a46ac374e44df59b0ccb4b5f6d61bebc4f37e2770600080a3005b60405162461bcd60e51b815260206004820152602660248201527f5550563a20496e76616c69642068656c64206174746573746174696f6e2076656044820152653934b334b2b960d11b6064820152608490fd5b3461015d57602036600319011261015d57600435610afa81610639565b610b02610ba4565b6001600160a01b039081168015610b5057600080546001600160a01b03198116831782559092167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08380a380f35b60405162461bcd60e51b815260206004820152602660248201527f4f776e61626c653a206e6577206f776e657220697320746865207a65726f206160448201526564647265737360d01b6064820152608490fd5b6000546001600160a01b03163303610bb857565b606460405162461bcd60e51b815260206004820152602060248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152fd5b634e487b7160e01b600052604160045260246000fd5b60025468010000000000000000811015610c4d57600181018060025581101561075f5760026000526000805160206125bc8339815191520155565b610bfc565b6002549081815260208091019160026000526000805160206125bc833981519152916000905b828210610c86575050505090565b835485529384019360019384019390910190610c78565b60c081019081106001600160401b03821117610c4d57604052565b604081019081106001600160401b03821117610c4d57604052565b6001600160401b038111610c4d57604052565b606081019081106001600160401b03821117610c4d57604052565b90601f801991011681019081106001600160401b03821117610c4d57604052565b634e487b7160e01b600052601160045260246000fd5b600019810191908211610d4757565b610d22565b610d6c90604051610d6781610d6081610c52565b0382610d01565b610e6c565b610dad5760405162461bcd60e51b8152602060048201526015602482015274313cba32b99999103737ba1034b71030b93930bc9760591b6044820152606490fd5b6002546000199190828101908111610d4757808203610e0b575b50506002548015610df55701610df0610ddf8261073a565b8154906000199060031b1b19169055565b600255565b634e487b7160e01b600052603160045260246000fd5b610e4291610e1b610e249261073a565b9290549161073a565b91909260031b1c9082549060031b91821b91600019901b1916179055565b3880610dc7565b6000198114610d475760010190565b805182101561075f5760209160051b010190565b9081519160005b838110610e87575050505060001990600090565b82610e928284610e58565b5114610ea657610ea190610e49565b610e73565b9250505090600190565b15610eb757565b60405162461bcd60e51b81526020600482015260126024820152712aa82b1d1029b0b6b2903b32b934b334b2b960711b6044820152606490fd5b6040519061016282610c9d565b6040519061014082018281106001600160401b03821117610c4d57604052565b604051906101c082018281106001600160401b03821117610c4d57604052565b60405190610f4b82610c9d565b8160a06000918281528260208201528260408201528260608201528260808201520152565b6040519061014082018281106001600160401b03821117610c4d57604052816101206000918281528260208201528260408201528260608201528260808201528260a08201528260c08201528260e0820152826101008201520152565b60405190610fda82610c9d565b8160008152600060208201526000604082015260006060820152610ffc610f3e565b608082015260a061100b610f70565b910152565b5190811515820361015d57565b9081602091031261015d5761029b90611010565b6040513d6000823e3d90fd5b1561104457565b60405162461bcd60e51b815260206004820152601860248201527f5550563a20496e76616c6964206174746573746174696f6e00000000000000006044820152606490fd5b61109281611523565b61109a610f3e565b506110a3610f70565b506110b160808201516116e7565b90929192946110c182858561191f565b35906110cf828551146112a4565b6110d833611e2a565b156112135760405163789e235560e11b81526004810192909252600082602481335afa91821561039f5761119a92611164916000916111f2575b5061012081015190608081015160c082015160e08301516101008401519160a085015193610160860151805180156000146111e457505061115d6000965b516001600160a01b031690565b968c612185565b611178630a4cb80060e08601511115611dc7565b60015461119290610852906001600160a01b031687611bcd565b84519061225f565b6111a5818451612561565b60208301516111b8602084015182612550565b9351936111c3610ef1565b6001815294602086015260408501526060840152608083015260a082015291565b602061115d92012096611150565b61120d913d8091833e6112058183610d01565b810190611cbc565b38611112565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20556e737570706f72746564206f7263686573747261746f720000006044820152606490fd5b1561125f57565b60405162461bcd60e51b815260206004820152601860248201527f5550563a20496e76616c696420696e74656e74206861736800000000000000006044820152606490fd5b156112ab57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20536e617073686f742068617368206d69736d6174636800000000006044820152606490fd5b6001600160401b038111610c4d5760051b60200190565b6001600160401b038111610c4d57601f01601f191660200190565b81601f8201121561015d5780359061133982611307565b926113476040519485610d01565b8284526020838301011161015d57816000926020809301838601378301015290565b9080601f8301121561015d57813590611381826112f0565b9261138f6040519485610d01565b828452602092838086019160051b8301019280841161015d57848301915b8483106113bd5750505050505090565b82356001600160401b03811161015d5786916113de84848094890101611322565b8152019201916113ad565b9060208282031261015d5781356001600160401b039283821161015d57019060c08282031261015d5761141a610ef1565b92823584526020830135602085015260408301356040850152606083013581811161015d578261144b918501611369565b6060850152608083013581811161015d5782611468918501611322565b608085015260a083013590811161015d576114839201611322565b60a082015290565b1561149257565b60405162461bcd60e51b815260206004820152601e60248201527f5550563a204174746573746174696f6e2068617368206d69736d6174636800006044820152606490fd5b156114de57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c69642072656c6561736520616d6f756e7400000000006044820152606490fd5b9060405161153081610c9d565b606060a0600092838152836020820152836040820152828082015282608082015201526020830135601e19843603018112156115b95783018035906001600160401b0382116115b55760208101928236038413610636575091602061159b926115a6940101906113e9565b92835190351461148b565b610162602083015115156114d7565b8280fd5b5080fd5b519061016282610639565b91908261014091031261015d576115dd610efe565b91805183526020810151602084015260408101516040840152606081015160608401526080810151608084015260a081015160a084015260c081015160c084015260e081015160e084015261010080820151908401526116416101208092016115bd565b90830152565b81601f8201121561015d57805161165d81611307565b9261166b6040519485610d01565b8184526020828401011161015d5761029b9160208085019101610164565b81601f8201121561015d578051916116a0836112f0565b926116ae6040519485610d01565b808452602092838086019260051b82010192831161015d578301905b8282106116d8575050505090565b815181529083019083016116ca565b6116ef610f3e565b506116f8610f70565b5080518101816020820191036102409081811261015d5760c01361015d576040519261172384610c9d565b6020810151845260408101516020850152606081015160408501526080810151606085015260a0810151608085015260c081015160a08501526117698360e083016115c8565b92610220820151916001600160401b039283811161015d5782602061179092840101611647565b9381015192831161015d576117a89201602001611689565b90919293565b156117b557565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a205061796d656e74206d6574686f64206d69736d61746368000000006044820152606490fd5b1561180157565b60405162461bcd60e51b815260206004820152601760248201527f5550563a20496e76616c6964207061796d656e742049440000000000000000006044820152606490fd5b1561184d57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c6964207061796d656e7420616d6f756e7400000000006044820152606490fd5b1561189957565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20496e76616c6964207061796d656e742063757272656e63790000006044820152606490fd5b156118e557565b60405162461bcd60e51b81526020600482015260126024820152715550563a204e6f206e756c6c69666965727360701b6044820152606490fd5b9190918051600052600360205260ff60406000205416156119835760608161195461016295604061197b9551910151146117ae565b61196360a082015115156117fa565b61197260408201511515611846565b01511515611892565b5115156118de565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c6964207061796d656e74206d6574686f6400000000006044820152606490fd5b156119cf57565b60405162461bcd60e51b815260206004820152601760248201527f5550563a20446174612068617368206d69736d617463680000000000000000006044820152606490fd5b9392909360608101948152602094606086830152835180915260808201908660808260051b8501019501916000905b828210611a61575050505061029b9394506040818403910152610187565b909192958880611a7d600193607f198982030186528a51610187565b980192019201909291611a43565b611b979080519060209384926060848401516040850192835191611aef6040519384928a8401948560609194939260808201957f1c0977501804e40a36f281377eef377d8d71fefd69438faf2697ca15809d5be18352602083015260408201520152565b0391611b03601f1993848101835282610d01565b51902060405161190160f01b8882019081527f0000000000000000000000000000000000000000000000000000000000000000600282015260228101929092529091611b5a90826042850103908101835282610d01565b51902093611b76608082019384518881519101209051146119c8565b0151905160405162522ebb60e81b8152958694859384939160048501611a14565b03916001600160a01b03165afa91821561039f57600092611bb757505090565b61029b9250803d106103985761038a8183610d01565b611b979080519060209384926060848401516040850192835191611aef6040519384928a8401948560609194939260808201957f3fbf9df18b1c2ca7c48d809a8d8c6bbf8d7ac33f3741ab78dac072aba0f771038352602083015260408201520152565b81601f8201121561015d57805190611c48826112f0565b92604092611c5884519586610d01565b808552602091828087019260061b8501019381851161015d578301915b848310611c855750505050505090565b858383031261015d578386918251611c9c81610cb8565b8551611ca781610639565b81528286015183820152815201920191611c75565b9060208282031261015d5781516001600160401b039283821161015d5701906101c08282031261015d57611cee610f1e565b92611cf8836115bd565b8452611d06602084016115bd565b6020850152611d17604084016115bd565b6040850152606083015160608501526080830151608085015260a083015160a085015260c083015160c085015260e083015160e0850152610100808401519085015261012080840151908501526101408084015182811161015d5783611d7e918601611c31565b90850152610160918284015191821161015d57611d9c918401611647565b90830152610180611dae818301611010565b90830152611dc06101a08092016115bd565b9082015290565b15611dce57565b60405162461bcd60e51b815260206004820152602e60248201527f5550563a20536e617073686f742074696d657374616d7020627566666572206560448201526d786365656473206d6178696d756d60901b6064820152608490fd5b6040519060208083018160006301ffc9a760e01b9586845286602482015260248152611e5581610ce6565b51617530938685fa933d6000519086611efa575b5085611ef0575b5084611e8d575b50505081611e83575090565b61029b9150611f05565b83945090600091839460405185810192835263ffffffff60e01b602482015260248152611eb981610ce6565b5192fa60005190913d83611ee5575b505081611edb575b501590388080611e77565b9050151538611ed0565b101591503880611ec8565b1515945038611e70565b841115955038611e69565b6000602091604051838101906301ffc9a760e01b8252631066ce7f60e11b602482015260248152611f3581610ce6565b5191617530fa6000513d82611f56575b5081611f4f575090565b9050151590565b60201115915038611f45565b15611f6957565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20536e617073686f7420616d6f756e74206d69736d617463680000006044820152606490fd5b15611fb557565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20536e617073686f74206d6574686f64206d69736d617463680000006044820152606490fd5b1561200157565b60405162461bcd60e51b815260206004820152601f60248201527f5550563a20536e617073686f742063757272656e6379206d69736d61746368006044820152606490fd5b1561204d57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20536e617073686f742072617465206d69736d6174636800000000006044820152606490fd5b1561209957565b606460405162461bcd60e51b815260206004820152602060248201527f5550563a20536e617073686f742074696d657374616d70206d69736d617463686044820152fd5b156120e457565b60405162461bcd60e51b815260206004820152602760248201527f5550563a20536e617073686f7420706179657220636f6d6d69746d656e74206d6044820152660d2e6dac2e8c6d60cb1b6064820152608490fd5b1561214057565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a20536e617073686f74206f776e6572206d69736d61746368000000006044820152606490fd5b9390979691959760808501510361221a57610162976121e2610120966121d76121ed946121cc6121f9986121c16122079d60208d015114611f62565b60408b015114611fae565b606089015114611ffa565b60a087015114612046565b60c085015114612092565b610100830151146120dd565b01516001600160a01b031690565b6001600160a01b03908116911614612139565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a20536e617073686f74207061796565206d69736d61746368000000006044820152606490fd5b91909160005b815181101561229057806122868561228061228b9486610e58565b516122e2565b610e49565b612265565b50509050565b1561229d57565b60405162461bcd60e51b815260206004820152601f60248201527f4e756c6c69666965722068617320616c7265616479206265656e2075736564006044820152606490fd5b60405163169394bb60e01b8152600481018290526001600160a01b037f0000000000000000000000000000000000000000000000000000000000000000169290602081602481875afa801561039f5761234491600091612394575b5015612296565b823b1561015d57604051635b314ea560e01b815260048101929092526024820152906000908290604490829084905af1801561039f576123815750565b8061238e61016292610cd3565b80610479565b6123ac915060203d81116103985761038a8183610d01565b3861233d565b9081602091031261015d575190565b156123c857565b60405162461bcd60e51b815260206004820152601960248201527f5550563a20496e74656e74206e6f742066756c66696c6c6564000000000000006044820152606490fd5b906124188251610d38565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316929091906124508382610e58565b516040805163beddb1d160e01b8082526004808301949094526020979293918881602481875afa90811561039f57612493918891600091612533575b50146123c1565b60005b8781106124a857505050505050505050565b80896124b76124ce9389610e58565b518751809481928783528883019190602083019252565b0381885afa91821561039f576124f3928991600091612506575b50036124f857610e49565b612496565b61228688612280838a610e58565b61252691508c8d3d1061252c575b61251e8183610d01565b8101906123b2565b386124e8565b503d612514565b61254a91508b3d8d1161252c5761251e8183610d01565b3861248c565b9080821161255c575090565b905090565b8151907f4d2aa8fe0c7c20e5090ab060295f615973b60c23d4a50ec0b6fbf8090c61075260806060850151946040810151908281015190602060a082015191015191604051938452602084015260408301526060820152a456fe405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5acea2646970667358221220f9b04ed37505aa285ab13fd00056609dc6106a0e242c85751480db72065e80b064736f6c63430008120033"
+  }
+}
