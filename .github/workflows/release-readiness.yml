@@ -90,6 +90,25 @@ jobs:
       - &local-env
         name: Prepare local environment
         run: cp .env.default .env
+      - name: Fingerprint Hardhat inputs
+        id: inputs
+        shell: bash
+        run: |
+          # Deployment lanes, records, docs and standalone tests do not feed Hardhat compilation.
+          # Hash Git entries so renames, deletions, submodule revisions and new paths change the key.
+          fingerprint=$(git ls-files --stage -z -- . ':!deploy' ':!deployments' ':!docs' \
+            ':!test-foundry' ':!scripts/*.spec.*' ':!scripts/test-*.cjs' | sha256sum)
+          echo "digest=${fingerprint%% *}" >> "$GITHUB_OUTPUT"
+      - name: Cache incremental Hardhat outputs
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            artifacts
+            cache
+            typechain
+          key: hardhat-${{ runner.os }}-${{ runner.arch }}-${{ env.NODE_VERSION }}-${{ steps.inputs.outputs.digest }}
+          # Release evidence starts cold. A successful miss also seeds subsequent PRs.
+          lookup-only: ${{ github.event_name != 'pull_request' }}
       - name: Compile deployment contracts
         run: corepack yarn compile
       - name: Archive Hardhat outputs
