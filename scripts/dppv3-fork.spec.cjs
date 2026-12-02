@@ -295,7 +295,7 @@ async function rehearseHolds(ctx) {
   const { AddressZero: zero, HashZero: empty } = constants;
   const encode = (types, values) => utils.defaultAbiCoder.encode(types, values);
   const method = utils.id("venmo"), usd = utils.id("USD"), share = utils.id("PEER_RELEASE_SHARE");
-  const payee = utils.id("rehearsal payee"), reason = utils.id("weak day-0 evidence");
+  const payee = utils.id("rehearsal payee");
   const amount = BigNumber.from(40_000_000), rate = utils.parseEther("1"), window = 14 * 86400;
   // V2 and V3 share the live MultiAttestationVerifier: one added witness signs fulfilments, held proofs and disputes.
   const paymentWitness = Wallet.createRandom(), outsider = Wallet.createRandom();
@@ -361,7 +361,7 @@ async function rehearseHolds(ctx) {
     const data = encode(["tuple(bytes32,bytes32,uint256,bytes32,uint256,bytes32)",
       "tuple(bytes32,uint256,bytes32,bytes32,bytes32,uint256,uint256,uint256,bytes32,address)", "bytes", "bytes32[]"],
     [[method, payee, amount.div(10000), usd, (await clock()) * 1000, paymentId],
-      [hash, amount, method, usd, payee, rate, signalTimestamp, 0, empty, taker], encode(["uint256", "bytes32"], [settlementWindow, reason]),
+      [hash, amount, method, usd, payee, rate, signalTimestamp, 0, empty, taker], encode(["uint256"], [settlementWindow]),
       nullifiers]);
     const dataHash = utils.keccak256(data);
     const signature = await sign(witness, "UnifiedPaymentVerifier", verifyingContract, type,
@@ -387,10 +387,7 @@ async function rehearseHolds(ctx) {
     assert.ok(lock.amount.eq(staked ? amount : net));
     assert.ok(lock.maturesAt.eq((await provider.getBlock(receipt.blockNumber)).timestamp + window));
     assert.ok((await token.balanceOf(recipient)).eq(staked ? net : 0));
-    if (policy === v3) {
-      assert.ok(protection.releaseAmount.eq(amount));
-      assert.equal(protection.holdReason, reason);
-    }
+    if (policy === v3) assert.ok(protection.releaseAmount.eq(amount));
     return { ...hold, signalTimestamp, lock, net };
   };
   const open = async (label, policy, staked) => fulfil(await signal(label, staked), policy);
@@ -492,6 +489,7 @@ async function rehearseHolds(ctx) {
     const invalidDispute = await dispute(immediate, usd, disputeVerifier.address, outsider);
     await assert.rejects(v3.callStatic.submitDisputes([invalidDispute]), badSignature);
     await assert.rejects(v3.callStatic.submitDisputes([{ ...invalidDispute, signatures: [valid.signature] }]), badSignature);
+    assert.ok(immediate.lock.maturesAt.gt(await clock()));
     await assertPaid(immediate, () => v3.proveHeldPayments([valid.entry]));
     assert.equal(await nrv3.intentHashByNullifier(valid.fresh), immediate.hash);
     const replay = await mined(v3.proveHeldPayments([valid.entry]));
@@ -511,9 +509,9 @@ async function rehearseHolds(ctx) {
     ]);
     const beforeRelease = await payoutState();
     const skipped = await mined(v3.release([scheduled.hash, immediate.hash]));
-    // The scheduled hold is NOT_DUE (5). The immediate payout already closed its hold, so it is STALE (0).
+    // The scheduled hold is NOT_DUE (4). The immediate payout already closed its hold, so it is STALE (0).
     assert.deepEqual(skipped.events.filter((e) => e.event === "ReleaseSkipped").map((e) => [e.args.intentHash, e.args.reason]),
-      [[scheduled.hash, 5], [immediate.hash, 0]]);
+      [[scheduled.hash, 4], [immediate.hash, 0]]);
     assert.deepEqual(await payoutState(), beforeRelease);
     await assertClosed(v3, immediate.hash);
     await travel(future);

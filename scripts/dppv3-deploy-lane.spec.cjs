@@ -122,7 +122,7 @@ function fixture(t, network = "base_staging") {
       heldAttestationVerifier: args[3], getPaymentMethods: [],
       DOMAIN_SEPARATOR: utils._TypedDataEncoder.hashDomain({ name: "UnifiedPaymentVerifier", version: "1", chainId: 8453, verifyingContract: address }) });
     if (index === 2) Object.assign(fields, { owner: args[0], pendingOwner: ZERO, stakeVault: args[1], disputeVerifier: args[2], paymentVerifier: args[3],
-      disputeNullifierRegistry: args[4], orchestratorRegistry: args[5], getProtection: [ZERO, false, constants.HashZero, 0, 0, false, constants.HashZero] });
+      disputeNullifierRegistry: args[4], orchestratorRegistry: args[5], getProtection: [ZERO, false, constants.HashZero, 0, 0, false] });
     register(address, artifact.abi, fields);
     const transactionHash = utils.id(name);
     const receipt = { blockNumber: ++state.block, contractAddress: address, status: 1, transactionHash };

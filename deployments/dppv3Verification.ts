@@ -79,7 +79,7 @@ export async function findOpenProtections(provider: providers.Provider, v3: stri
   const logs = await readLogs(provider, v3, protectionEvents.getEventTopic("ProtectionOpened"), fromBlock, toBlock);
   const hashes = new Set(logs.map((log): string => protectionEvents.parseLog(log).args.intentHash));
   const contract = new Contract(v3, [
-    "function getProtection(bytes32) view returns (tuple(address depositor,bool,bytes32,uint64,uint256,bool,bytes32))",
+    "function getProtection(bytes32) view returns (tuple(address depositor,bool,bytes32,uint64,uint256,bool))",
   ], provider);
   const open: string[] = [];
   for (const hash of hashes) {

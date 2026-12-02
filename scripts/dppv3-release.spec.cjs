@@ -310,7 +310,7 @@ test("deauthorise reads every previously opened intent at the snapshot block, in
     assert.equal(at, block);
     const [hash] = iface.decodeFunctionData("getProtection", tx.data);
     reads.push(hash);
-    return iface.encodeFunctionResult("getProtection", [[hash === hashes[1] ? depositor : ZERO, false, constants.HashZero, 0, 50, true, constants.HashZero]]);
+    return iface.encodeFunctionResult("getProtection", [[hash === hashes[1] ? depositor : ZERO, false, constants.HashZero, 0, 50, true]]);
   } };
   await assert.rejects(assertNoOpenDppv3Protections(provider, records, block), /open V3 protections/);
   assert.deepEqual(reads, hashes);

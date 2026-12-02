@@ -154,8 +154,9 @@ Validate on staging before Base:
 2. a V3 hold settles as a deferred payout and as a stake lock;
 3. a depositor waives a hold;
 4. a share dispute followed by a full dispute with the same dispute ID;
-5. a held proof ends a hold: a zero window pays at once, a shorter window sets the release time, and the full window
-   changes nothing;
+5. settle a V3 hold with a single ABI-encoded window. Before maturity, a zero-window held proof pays the recipient
+   and closes the lock. On a separate hold, a full-window proof keeps the maturity and a shorter proof advances the
+   due time. Calling `release` before that time emits `ReleaseSkipped` with `NOT_DUE` (4);
 6. `unmount`, a new V2 hold, then `mount` again.
 
 ## Base
