@@ -85,10 +85,9 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     function release(bytes32[] calldata _intentHashes) external;
 
     /**
-     * @notice Ends holds early on enclave-signed fresh proofs of their orders' payments. Each proof is an ordinary
-     * payment proof of the same order, checked by `paymentVerifier().verifyHeldPayment`, which also ties the fresh
-     * payment's nullifiers to the order. Its own dispute window decides: the hold becomes due at now plus that window
-     * when that is sooner, and a zero window pays out now.
+     * @notice Ends holds early on fresh proofs of their orders' payments. Each proof is signed by a key the
+     * PaymentVerifier's held-proof verifier trusts. `verifyHeldPayment` binds the proof's nullifiers to the order.
+     * The hold becomes due at now plus the proof's dispute window if that is sooner. A zero window pays out now.
      * @dev Per entry: no open protection emits `ProofSkipped(STALE)`; a partially disputed one emits
      * `ProofSkipped(PARTIALLY_DISPUTED)`, so a proof signed before the dispute cannot release the remainder; one settled
      * without a hold reason emits `ProofSkipped(NOT_RELEASABLE)`, so a default chargeback hold always runs to maturity;
@@ -105,8 +104,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     /**
      * @notice Irreversibly gives up the caller's own dispute protection. Immediately unlocks the remaining stake
      * for its owner or transfers the remaining deferred payout to its recipient, regardless of maturity or releaseAt.
-     * @dev Existing depositor claims remain claimable. Waiving consumes no dispute nullifier, and evidence filed
-     * later reverts with `ProtectionNotFound`. Closed or unknown entries emit `WaiveSkipped`. An open entry belonging
+     * @dev Existing depositor claims remain claimable. Waiving consumes no dispute nullifier. Evidence filed after a waiver is
+     * skipped with `DisputeSkipped(STALE)`. Closed or unknown entries emit `WaiveSkipped`. An open entry belonging
      * to another depositor or a failed vault payout reverts the entire batch.
      * @param _intentHashes Protected intents to waive.
      */

@@ -238,10 +238,10 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
     }
 
     /**
-     * Binds a held proof's nullifiers to its intent. The last one is the anchor and must already be bound to the
-     * intent, read before anything is written: only that intent's fulfilment binds nullifiers to it, so a held proof
-     * can tie a payment only to an order that was fulfilled. The attestation service anchors on the order's day-0
-     * evidence nullifier, which commits to the fulfilled terms (payee, amounts, owner), not on a payment ID that
+     * Binds a held proof's nullifiers to its intent. Before any write, the last nullifier must already be bound to
+     * `_intentHash` by the order's fulfilment or an earlier held proof of the same order. Every binding traces back
+     * to fulfilment. An unfulfilled intent has no bound nullifier to use. The attestation service anchors on the order's
+     * day-0 evidence nullifier, which commits to the fulfilled terms (payee, amounts, owner), not on a payment ID that
      * another proof of the same order could share. The rest are bound now, and one bound elsewhere reverts. Nullifiers
      * already bound to the intent are skipped, so the same proof can be verified again.
      */

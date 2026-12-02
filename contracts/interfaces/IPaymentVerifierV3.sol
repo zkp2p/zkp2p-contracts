@@ -49,12 +49,13 @@ interface IPaymentVerifierV3 is IPaymentVerifierV2 {
     function heldAttestationVerifier() external view returns (IAttestationVerifier);
 
     /**
-     * @notice Verifies an enclave-signed proof of an already fulfilled order's payment and binds the proof's
+     * @notice Verifies a signed proof of an already fulfilled order's payment and binds the proof's
      * nullifiers to that order. Anyone may call it. The proof is signed as
      * `HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)`, never as a fulfilment's
      * `PaymentAttestation`, under the same domain.
-     * @dev The proof's last nullifier must already be bound to `intentHash`, which only that order's fulfilment binds;
-     * the attestation service puts the order's day-0 evidence nullifier there, which commits to the fulfilled terms.
+     * @dev The last nullifier must already be bound to `intentHash` by that order's fulfilment or an earlier held proof
+     * of the same order. Every binding traces back to fulfilment. An unfulfilled intent has no bound nullifier to use.
+     * The attestation service anchors on the order's day-0 evidence nullifier, which commits to the fulfilled terms.
      * Each other nullifier is bound now; one bound to another intent reverts. Calling it again with the same proof
      * changes nothing but emits the event again. `data` is ignored.
      * @param _verifyPaymentData The fulfilled intent and the fresh payment proof.
