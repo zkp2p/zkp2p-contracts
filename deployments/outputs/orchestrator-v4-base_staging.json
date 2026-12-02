@@ -3348,7 +3348,7 @@
     }
   },
   "governanceTransactions": [],
-  "executionToolCommit": "2cd46b5f14e6fe8b68173ecfddba6e616c4462c6",
+  "executionToolCommit": "5de79dc80ad8ac6bc8e98e848dfdedc4d9aa5e31",
   "stagingPublicPrivateDepositAcceptances": [
     {
       "checkedAtBlock": 53201422,
