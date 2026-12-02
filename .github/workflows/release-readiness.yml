@@ -55,38 +55,80 @@ env:
   NODE_VERSION: 22.23.5
 
 jobs:
-  build-and-deploy:
-    name: Build, package, and localhost deployment
+  compile:
+    name: Compile deployment contracts
     runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.share.outputs.artifact-id }}
     steps:
-      - name: Patch hosted action runtime
+      - &patch-runtime
+        name: Patch hosted action runtime
         if: runner.environment == 'github-hosted' && runner.os == 'Linux'
         uses: zkp2p/.github/actions/patch-node24@2d18c4a7aba9f63b1878b140852f275cac14f911
 
-      - name: Checkout repository
+      - &checkout
+        name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           submodules: recursive
-      - name: Install pinned Foundry
+      - &foundry
+        name: Install pinned Foundry
         uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a
         with:
           version: ${{ env.FOUNDRY_VERSION }}
-      - name: Set up pinned Node.js
+      - &node
+        name: Set up pinned Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: yarn
-      - name: Install dependencies reproducibly
+      - &install
+        name: Install dependencies reproducibly
         run: |
           corepack enable
           corepack yarn install --immutable
-      - name: Prepare local environment
+      - &local-env
+        name: Prepare local environment
         run: cp .env.default .env
+      - name: Compile deployment contracts
+        run: corepack yarn compile
+      - name: Archive Hardhat outputs
+        run: tar --zstd -cf "$RUNNER_TEMP/hardhat.tar.zst" artifacts cache typechain
+      - name: Share compiler outputs
+        id: share
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: hardhat-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hardhat.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  build-and-deploy:
+    name: Build, package, and localhost deployment
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - *patch-runtime
+      - *checkout
+      - *foundry
+      - *node
+      - *install
+      - *local-env
+      - &download-compiler-outputs
+        name: Download compiler outputs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.compile.outputs.artifact-id }}
+          path: ${{ runner.temp }}
+          merge-multiple: true
+      - &extract-compiler-outputs
+        name: Extract compiler outputs
+        run: tar --zstd -xf "$RUNNER_TEMP/hardhat.tar.zst"
       - name: Test release environment policy
         run: corepack yarn test:release-policy
-      - name: Compile deployment contracts and package
+      - name: Build and test package
         run: |
-          corepack yarn compile
           corepack yarn pkg:build
           corepack yarn pkg:test
       - name: Test deployment lanes
@@ -97,7 +139,6 @@ jobs:
           corepack yarn test:upi-payment-method
           corepack yarn test:intent-guardian-fee-update
           corepack yarn test:fx-rate-feeds-deployment
-          corepack yarn test:orchestrator-v4-release
           corepack yarn test:upv4-base-release
           corepack yarn test:upv5-release
           corepack yarn test:retire-dispute-risk-windows
@@ -122,6 +163,22 @@ jobs:
           exit 1
       - name: Deploy production scripts to localhost
         run: corepack yarn deploy:localhost
+
+  orchestrator-v4:
+    name: Orchestrator V4 release tests
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - *patch-runtime
+      - *checkout
+      - *foundry
+      - *node
+      - *install
+      - *local-env
+      - *download-compiler-outputs
+      - *extract-compiler-outputs
+      - name: Test Orchestrator V4 release
+        run: corepack yarn test:orchestrator-v4-release
 
   coverage-shards:
     name: Foundry coverage shard (${{ matrix.lane }})
