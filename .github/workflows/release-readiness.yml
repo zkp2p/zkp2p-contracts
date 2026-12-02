@@ -184,9 +184,17 @@ jobs:
         run: corepack yarn deploy:localhost
 
   orchestrator-v4:
-    name: Orchestrator V4 release tests
+    name: ${{ matrix.name }}
     needs: compile
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: remaining
+            name: Orchestrator V4 release tests
+          - shard: network
+            name: Orchestrator V4 network scenarios
     steps:
       - *patch-runtime
       - *checkout
@@ -196,8 +204,17 @@ jobs:
       - *local-env
       - *download-compiler-outputs
       - *extract-compiler-outputs
+      # The package command also runs five companion files. Run those once on the first shard.
       - name: Test Orchestrator V4 release
+        if: matrix.shard == 'remaining'
+        env:
+          O4_RELEASE_TEST_SHARD: remaining
         run: corepack yarn test:orchestrator-v4-release
+      - name: Test Orchestrator V4 network scenarios
+        if: matrix.shard == 'network'
+        env:
+          O4_RELEASE_TEST_SHARD: network
+        run: node --test scripts/orchestrator-v4-release.spec.cjs
 
   coverage-shards:
     name: Foundry coverage shard (${{ matrix.lane }})
