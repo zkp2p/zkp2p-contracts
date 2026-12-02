@@ -3,12 +3,21 @@ const assert = require("node:assert/strict");
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
-const { test } = require("node:test");
+const { test: registerTest } = require("node:test");
 const { spawnSync } = require("node:child_process");
 const hre = require("hardhat");
 const { ContractFactory, VoidSigner, Wallet, utils, constants } = require("ethers");
 const { inspect, assertFreshDeploymentPreflight, assertBaseline, validateConfig, TransactionJournal, deploySuite, activate, verifySuite, activationTransactions, prepareGovernance, createReleaseSigner, hash, DRAIN_QUERY, recordDrainEvidence, assertPrivateDepositsPreserved } = require("./deploy-orchestrator-v4.ts");
 const { RETIRED_DEPLOYERS } = require("../utils/deployerKeys.ts");
+
+// The ordinary release command runs every case. CI balances the slow network-specific
+// fixtures across isolated runners, keeping each case and its subtests together.
+const shard = process.env.O4_RELEASE_TEST_SHARD;
+assert.ok(shard === undefined || shard === "network" || shard === "remaining", "unknown O4 release test shard");
+function test(name, ...args) {
+  const group = /^(Base|staging) /.test(name) ? "network" : "remaining";
+  if (shard === undefined || shard === group) return registerTest(name, ...args);
+}
 
 // Public Hardhat fixture account. Never load a service or production signer in these tests.
 const wallet = Wallet.fromMnemonic("test test test test test test test test test test test junk").connect(hre.ethers.provider);
