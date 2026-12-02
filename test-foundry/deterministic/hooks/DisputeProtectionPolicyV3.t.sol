@@ -250,23 +250,11 @@ contract DisputeProtectionPolicyV3Test is Test {
         (bool success, bytes memory returned) =
             address(policy).staticcall(abi.encodeWithSignature("getProtection(bytes32)", ID));
         assertTrue(success);
-        assertEq(returned.length, 7 * 32);
+        assertEq(returned.length, 6 * 32);
         (address depositor, bool deferredPayout, bytes32 paymentMethod) = abi.decode(returned, (address, bool, bytes32));
         assertEq(depositor, DEPOSITOR);
         assertTrue(deferredPayout);
         assertEq(paymentMethod, METHOD);
-    }
-
-    function test_IncompleteSecondWordStoresZeroReason() public {
-        bytes memory partialReason;
-        for (uint256 length = 1; length < 32; ++length) {
-            partialReason = bytes.concat(partialReason, hex"ff");
-            bytes32 id = bytes32(length);
-            S.SettlementContext memory context = _context(id, RECIPIENT);
-            context.settlementData = bytes.concat(abi.encode(uint256(WINDOW)), partialReason);
-            assertEq(policy.settleIntent(context), address(vault));
-            assertEq(policy.getProtection(id).holdReason, bytes32(0));
-        }
     }
 
     function test_SettlementZeroWindowCreatesNoRecord() public {
@@ -1239,16 +1227,11 @@ contract DisputeProtectionPolicyV3Test is Test {
     }
 
     function test_BackingKeepsTheHoldsOtherTerms() public {
-        S.SettlementContext memory context = _context(ID, RECIPIENT);
-        context.settlementData = abi.encode(uint256(WINDOW), keccak256("reason"));
-        assertEq(policy.settleIntent(context), address(vault));
-        token.transfer(address(vault), NET);
-        policy.onDeferredPayoutFunded(context);
+        _settleDeferred(ID, RECIPIENT);
         P.Protection memory beforeBacking = policy.getProtection(ID);
         _stake(BACKER, GROSS);
         _back(BACKER, ID);
         P.Protection memory backed = policy.getProtection(ID);
-        assertEq(backed.holdReason, keccak256("reason"));
         assertEq(backed.paymentMethod, beforeBacking.paymentMethod);
         assertEq(backed.releaseAmount, beforeBacking.releaseAmount);
         assertEq(backed.partiallyDisputed, beforeBacking.partiallyDisputed);
@@ -1490,6 +1473,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     /* ============ Release ============ */
 
     function test_ReleaseBeforeMaturityIsSkipped() public {
+        assertEq(uint8(P.SkipReason.NOT_DUE), 4);
         _settleDeferred(ID, RECIPIENT);
         vm.warp(MATURES_AT - 1);
         _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);

@@ -77,8 +77,8 @@ contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
         token.approve(address(vault), type(uint256).max);
     }
 
-    function testFuzz_SettlementDataLength(uint8 length, bytes32 reason) public {
-        bytes memory words = abi.encode(uint256(WINDOW), reason);
+    function testFuzz_SettlementDataLength(uint8 length, bytes32 trailingWord) public {
+        bytes memory words = abi.encode(uint256(WINDOW), trailingWord);
         bytes memory data = new bytes(length);
         for (uint256 index; index < length && index < words.length; ++index) data[index] = words[index];
         S.SettlementContext memory context =
@@ -90,7 +90,10 @@ contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
             assertEq(policy.getProtection(ID).depositor, address(0));
         } else {
             assertEq(policy.settleIntent(context), address(vault));
-            assertEq(policy.getProtection(ID).holdReason, length < 64 ? bytes32(0) : reason);
+            token.transfer(address(vault), context.netAmount);
+            policy.onDeferredPayoutFunded(context);
+            (,, uint64 maturesAt) = vault.locks(ID);
+            assertEq(maturesAt, block.timestamp + WINDOW);
         }
     }
 

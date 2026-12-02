@@ -18,9 +18,9 @@ import {IStakeVaultV2} from "../interfaces/IStakeVaultV2.sol";
 /**
  * @title DisputeProtectionPolicyV3
  * @notice Settles OrchestratorV4 payouts against the taker's stake, or defers them, for the signed dispute window.
- * A proven dispute pays the maker only the unpaid share of the release. A hold settled with a nonzero hold reason
- * ends early on an enclave-signed fresh proof of the same order's payment whose own dispute window ends sooner;
- * the PaymentVerifier checks it and ties the fresh payment to the order. A depositor can
+ * A proven dispute pays the maker only the unpaid share of the release. A hold can end early on an enclave-signed
+ * fresh proof of the same order's payment if the proof's dispute window ends sooner.
+ * The PaymentVerifier checks it and ties the fresh payment to the order. A depositor can
  * waive their own protection at any time. Anyone can put their own stake behind a deferred payout, which then goes to
  * its recipient while the stake stays locked until the hold's maturity.
  * @dev DisputeProtectionPolicyV2 plus the settled release amount, which makes share disputes possible, and a releaseAt
@@ -41,7 +41,6 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         uint64 releaseAt;
         bytes32 paymentMethod;
         uint256 releaseAmount;
-        bytes32 holdReason;
     }
 
     /* ============ Constants ============ */
@@ -115,8 +114,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /* ============ Lifecycle Functions ============ */
 
     /// @inheritdoc IIntentSettlementPolicy
-    /// @dev The first signed word is the dispute window. If a complete second word is present, it is the opaque
-    /// hold reason. Later bytes are ignored. Zero windows and non-stake tokens pay now.
+    /// @dev Signed settlement data starts with `abi.encode(uint256 disputeWindow)`. Later bytes are ignored.
+    /// Zero windows and non-stake tokens pay now.
     function settleIntent(SettlementContext calldata _context)
         external override onlyOrchestrator returns (address deferralVault)
     {
@@ -133,8 +132,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             partiallyDisputed: false,
             releaseAt: 0,
             paymentMethod: _context.paymentMethod,
-            releaseAmount: _context.releaseAmount,
-            holdReason: _context.settlementData.length >= 64 ? bytes32(_context.settlementData[32:64]) : bytes32(0)
+            releaseAmount: _context.releaseAmount
         });
         if (staked) {
             stakeVault.lockStake(stakeOwner, _context.intentHash, _context.releaseAmount, _maturity(uint64(window)));
@@ -275,8 +273,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             paymentMethod: protection.paymentMethod,
             releaseAt: protection.releaseAt,
             releaseAmount: protection.releaseAmount,
-            partiallyDisputed: protection.partiallyDisputed,
-            holdReason: protection.holdReason
+            partiallyDisputed: protection.partiallyDisputed
         });
     }
 
@@ -408,14 +405,13 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         protection.releaseAt = releaseAt;
     }
 
-    /// @dev Whether a hold can no longer end early: a share dispute fixed the remainder's maturity, it was settled
-    /// without a hold reason (a default chargeback hold), or `release` can already pay it.
+    /// @dev Skip verification when no protection is open, a share dispute fixed the remainder's maturity,
+    /// or the hold is already due.
     function _proofSkip(ProtectionRecord storage _protection, uint64 _maturesAt)
         internal view returns (bool skipped, SkipReason reason)
     {
         if (_protection.depositor == address(0)) return (true, SkipReason.STALE);
         if (_protection.partiallyDisputed) return (true, SkipReason.PARTIALLY_DISPUTED);
-        if (_protection.holdReason == bytes32(0)) return (true, SkipReason.NOT_RELEASABLE);
         if (block.timestamp >= _dueAt(_protection, _maturesAt)) return (true, SkipReason.MATURED);
     }
 

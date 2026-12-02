@@ -206,8 +206,7 @@ contract UnifiedPaymentVerifierV5Test is Test {
         (IPaymentVerifierV2.PaymentDetails memory payment, IPaymentVerifierV2.IntentSnapshot memory snapshot) =
             _xMoneyEvidenceFixture();
         bytes32 intentHash = snapshot.intentHash;
-        bytes32 holdReason = keccak256("peer.receipt-check.xmoney-awaiting-recipient.v1");
-        bytes memory settlementData = abi.encode(uint256(14 days), holdReason);
+        bytes memory settlementData = abi.encode(uint256(14 days), keccak256("peer.receipt-check.xmoney-awaiting-recipient.v1"));
         uint256 releaseAmount = 1_000_000;
         bytes32 paymentKey = keccak256(abi.encodePacked(payment.method, payment.paymentId));
         bytes32[] memory paymentIdKeys = _nullifiers(paymentKey);

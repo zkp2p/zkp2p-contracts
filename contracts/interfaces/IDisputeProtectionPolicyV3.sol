@@ -19,7 +19,6 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         uint64 releaseAt;         // early-release time a held payment proof set; zero until one does
         uint256 releaseAmount;    // settled release amount; the unit of a share dispute's claim
         bool partiallyDisputed;   // a share dispute paid the maker and relocked the remainder until maturity
-        bytes32 holdReason;       // opaque second settlement word; zero means no held payment proof ends the hold
     }
 
     /// @notice Why `release`, `proveHeldPayments`, `submitDisputes` or `backWithStake` skipped an entry.
@@ -31,7 +30,6 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         MATURED,                  // a share dispute that leaves a remainder at or after maturity, or a proof or backing of
                                   // a hold that is already due
         NOT_DEFERRED,             // a backing of a hold that stake already backs
-        NOT_RELEASABLE,           // a proof for a hold settled without a hold reason, which runs to maturity
         NOT_DUE                   // a release of a hold that is not yet due
     }
 
@@ -89,9 +87,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * PaymentVerifier's held-proof verifier trusts. `verifyHeldPayment` binds the proof's nullifiers to the order.
      * The hold becomes due at now plus the proof's dispute window if that is sooner. A zero window pays out now.
      * @dev Per entry: no open protection emits `ProofSkipped(STALE)`; a partially disputed one emits
-     * `ProofSkipped(PARTIALLY_DISPUTED)`, so a proof signed before the dispute cannot release the remainder; one settled
-     * without a hold reason emits `ProofSkipped(NOT_RELEASABLE)`, so a default chargeback hold always runs to maturity;
-     * one already due emits `ProofSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of
+     * `ProofSkipped(PARTIALLY_DISPUTED)`, so a proof signed before the dispute cannot release the remainder.
+     * A hold already due emits `ProofSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of
      * anything. Otherwise an invalid proof, one for another payment method, or one whose capped release amount is
      * below the protection's reverts the whole call. A proof whose window ends no sooner changes nothing but still
      * emits `HeldPaymentProven` with the unchanged due time. A payout the vault cannot make leaves the hold due now and
@@ -118,7 +115,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * every way: a dispute pays the maker from it, and a release, held payment proof or waive unlocks it. It locks the release
      * amount, or the relocked remainder after a share dispute, so the maker is never covered by less. What it locks is
      * read when the call lands: a share dispute mined first lowers it, and the backer then backs a hold already proven
-     * partly unpaid. The hold's maturity, hold reason and releaseAt are unchanged.
+     * partly unpaid. The hold's maturity and releaseAt are unchanged.
      * Per entry: no open protection emits `BackingSkipped(STALE)`; one that stake already backs emits
      * `BackingSkipped(NOT_DEFERRED)`; one that `release` can already pay, at its maturity or its releaseAt,
      * emits `BackingSkipped(MATURED)`. Not enough free stake, or a recipient that cannot be paid, reverts the whole

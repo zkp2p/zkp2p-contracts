@@ -89,7 +89,6 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     bytes32 internal constant METHOD = keccak256("venmo");
     bytes32 internal constant USD = keccak256("USD");
     bytes32 internal constant PAYEE = keccak256("payee");
-    bytes32 internal constant REASON = keccak256("hold");
     bytes32 internal constant SHARE = keccak256("PEER_RELEASE_SHARE");
     bytes32 internal constant ID = keccak256("intent");
     bytes32 internal constant ID2 = keccak256("second");
@@ -151,7 +150,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
 
     function _context(bytes32 id, address recipient) internal view returns (S.SettlementContext memory) {
         return S.SettlementContext(
-            id, address(token), TAKER, recipient, DEPOSITOR, METHOD, GROSS, NET, abi.encode(uint256(WINDOW), REASON)
+            id, address(token), TAKER, recipient, DEPOSITOR, METHOD, GROSS, NET, abi.encode(uint256(WINDOW))
         );
     }
 
@@ -331,8 +330,12 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     /* ============ Ending a hold ============ */
 
     /// @dev Day 2: the buyer's fresh proof of the same payment settles at once on its rail, so anyone can end the hold.
-    function test_ZeroWindowProofPaysTheDeferredPayoutNowAndTiesThePayment() public {
-        _settleDeferred(ID, RECIPIENT);
+    function test_ZeroWindowProofPaysDeferredHoldSettledWithWindowAlone() public {
+        S.SettlementContext memory context = _context(ID, RECIPIENT);
+        assertEq(context.settlementData, abi.encode(uint256(WINDOW)));
+        _settleDeferred(context);
+        (,, uint64 maturesAt) = vault.locks(ID);
+        assertEq(maturesAt, MATURES_AT);
         vm.warp(START + 2 days);
         V.VerifyPaymentData[] memory proofs = _batch(_proof(ID, 0));
 
@@ -416,38 +419,18 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertFalse(_isOpen(ID));
     }
 
-    function test_TrailingSettlementFieldsKeepTheReasonAndTheGetterPrefix() public {
-        S.SettlementContext memory context = _context(ID, RECIPIENT);
-        context.settlementData = abi.encode(uint256(WINDOW), REASON, keccak256("extra"), bytes("more"));
+    function test_TrailingSettlementWordsPreserveWindowAndProtection() public {
+        _settleDeferred(ID, RECIPIENT);
+        S.SettlementContext memory context = _context(ID2, RECIPIENT);
+        context.settlementData = abi.encode(uint256(WINDOW), uint256(1 days), type(uint256).max);
         _settleDeferred(context);
-        policy.proveHeldPayments(_batch(_proof(ID, 1 days)));
 
-        (bool success, bytes memory result) = address(policy).staticcall(abi.encodeCall(policy.getProtection, (ID)));
-        assertTrue(success);
-        assertEq(result, abi.encode(DEPOSITOR, true, METHOD, START + 1 days, GROSS, false, REASON));
+        (,, uint64 maturesAt) = vault.locks(ID2);
+        assertEq(maturesAt, MATURES_AT);
+        assertEq(abi.encode(policy.getProtection(ID2)), abi.encode(policy.getProtection(ID)));
     }
 
     /* ============ Skipped entries ============ */
-
-    /// @dev A default chargeback hold has no reason: even a valid proof is skipped unverified and ties nothing.
-    function test_HoldWithoutReasonIsSkippedUnverified() public {
-        S.SettlementContext memory context = _context(ID, RECIPIENT);
-        context.settlementData = abi.encode(uint256(WINDOW));
-        _settleDeferred(context);
-        assertEq(policy.getProtection(ID).holdReason, bytes32(0));
-
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit ProofSkipped(ID, P.SkipReason.NOT_RELEASABLE);
-        policy.proveHeldPayments(_batch(_proof(ID, 0)));
-        assertTrue(_isOpen(ID));
-        assertEq(token.balanceOf(RECIPIENT), 0);
-        assertFalse(payments.isNullified(_fresh(ID)));
-
-        V.VerifyPaymentData memory impostor =
-            _proof(ID, 0, METHOD, GROSS, _keys(_fresh(ID), _nullifier(ID)), IMPOSTOR_KEY);
-        policy.proveHeldPayments(_batch(impostor));
-        assertTrue(_isOpen(ID));
-    }
 
     function test_ProofForReleasedOrUnknownProtectionIsStale() public {
         _settleDeferred(ID, RECIPIENT);
@@ -534,9 +517,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
 
     function test_MixedBatchProvesFreshEntriesAndSkipsTheRest() public {
         _settleStaked(ID);
-        S.SettlementContext memory reasonless = _context(ID3, RECIPIENT);
-        reasonless.settlementData = abi.encode(uint256(WINDOW));
-        _settleDeferred(reasonless);
+        _settleDeferred(ID3, RECIPIENT);
         V.VerifyPaymentData[] memory proofs = _batch(_proof(ID, 0), _proof(ID2, 0), _proof(ID3, 0));
 
         vm.expectEmit(true, false, false, true, address(policy));
@@ -546,10 +527,11 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         vm.expectEmit(true, false, false, true, address(policy));
         emit ProofSkipped(ID2, P.SkipReason.STALE);
         vm.expectEmit(true, false, false, true, address(policy));
-        emit ProofSkipped(ID3, P.SkipReason.NOT_RELEASABLE);
+        emit ProtectionReleased(ID3);
         policy.proveHeldPayments(proofs);
         assertEq(vault.freeStake(TAKER), GROSS);
-        assertTrue(_isOpen(ID3));
+        assertFalse(_isOpen(ID3));
+        assertEq(token.balanceOf(RECIPIENT), NET);
     }
 
     /// @dev A repeated entry is skipped once the first one paid out.

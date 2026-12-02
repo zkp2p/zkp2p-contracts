@@ -116,7 +116,7 @@ contract DisputeProtectionPolicyV3Handler is Test {
             METHOD,
             releaseAmount,
             bound(rawNet, 1, releaseAmount),
-            abi.encode(bound(rawWindow, 1, 30 days), _holdReason(intentHash))
+            abi.encode(bound(rawWindow, 1, 30 days))
         );
         if (policy.settleIntent(context) == address(0)) {
             originalLock[intentHash] = releaseAmount;
@@ -279,7 +279,6 @@ contract DisputeProtectionPolicyV3Handler is Test {
             assertEq(delivered[intentHash] + amount, originalLock[intentHash], "protection over- or under-paid");
             // A protection is open exactly while its lock exists.
             assertEq(protection.depositor != address(0), owner != address(0), "protection and lock disagree");
-            assertEq(protection.holdReason, owner == address(0) ? bytes32(0) : _holdReason(intentHash));
             // A relocked remainder carries no early-release time.
             if (protection.partiallyDisputed) assertEq(protection.releaseAt, 0, "partial dispute kept a releaseAt");
             if (owner != address(0)) lockedByOwner[_ownerIndex(owner)] += amount;
@@ -374,10 +373,6 @@ contract DisputeProtectionPolicyV3Handler is Test {
         uint256 slot = ownerSlot[owner];
         if (slot == 0) revert UnexpectedRevert(abi.encode(owner));
         return slot - 1;
-    }
-
-    function _holdReason(bytes32 intentHash) internal pure returns (bytes32) {
-        return keccak256(abi.encode("hold", intentHash));
     }
 
     function _nullifier(bytes32 intentHash) internal pure returns (bytes32) {
