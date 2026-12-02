@@ -30,6 +30,21 @@ import {ReentrantPayoutRecipientMock} from "../../mocks/ReentrantPayoutRecipient
 contract VaultUnawareRecipient {}
 
 contract DisputeProtectionPolicyV3Test is Test {
+
+    /// @dev A single dispute is a list of one.
+    function _one(IDisputeVerifier.DisputeAttestation memory attestation)
+        internal
+        pure
+        returns (IDisputeVerifier.DisputeAttestation[] memory list)
+    {
+        list = new IDisputeVerifier.DisputeAttestation[](1);
+        list[0] = attestation;
+    }
+
+    function _submit(IDisputeVerifier.DisputeAttestation memory attestation) internal {
+        policy.submitDisputes(_one(attestation));
+    }
+
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
     event ProtectionReleased(bytes32 indexed intentHash);
     event ProtectionWaived(bytes32 indexed intentHash, address indexed depositor);
@@ -298,7 +313,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 100, USD);
         vm.expectEmit(true, true, true, true, address(policy));
         emit DisputeResolved(ID, TAKER, DEPOSITOR, GROSS, _disputeId(ID));
-        policy.submitDispute(attestation);
+        _submit(attestation);
 
         assertEq(vault.claimable(DEPOSITOR), GROSS);
         assertEq(vault.stakeBalance(TAKER), 0);
@@ -312,7 +327,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleDeferred(ID, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
         vm.recordLogs();
-        policy.submitDispute(attestation);
+        _submit(attestation);
 
         assertEq(vault.claimable(DEPOSITOR), NET);
         assertEq(vault.stakeBalance(RECIPIENT), 0);
@@ -330,7 +345,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleDeferred(ID, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
         vm.warp(MATURES_AT + 1 days);
-        policy.submitDispute(attestation);
+        _submit(attestation);
         assertEq(vault.claimable(DEPOSITOR), NET);
         _assertOpen(ID, false);
     }
@@ -344,7 +359,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         emit DisputeResolved(ID, TAKER, DEPOSITOR, 24e6, _disputeId(ID));
         vm.expectEmit(true, true, false, true, address(policy));
         emit RemainderRelocked(ID, TAKER, GROSS - 24e6, MATURES_AT);
-        policy.submitDispute(attestation);
+        _submit(attestation);
 
         assertEq(vault.claimable(DEPOSITOR), 24e6);
         assertEq(vault.stakeBalance(TAKER), GROSS - 24e6);
@@ -367,7 +382,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         context.releaseAmount = 96e6;
         policy.settleIntent(context);
 
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         assertEq(vault.claimable(DEPOSITOR), 24e6);
         assertEq(vault.freeStake(TAKER), 0);
         _assertLock(ID, TAKER, 72e6, MATURES_AT);
@@ -392,7 +407,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(policy.settleIntent(context), address(0));
         _assertLock(ID, stakeOwner, 96e6, MATURES_AT);
 
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         assertEq(vault.claimable(DEPOSITOR), 24e6);
         assertEq(vault.freeStake(TAKER), 0);
         _assertLock(ID, stakeOwner, 72e6, MATURES_AT);
@@ -414,7 +429,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         vm.expectEmit(true, true, false, true, address(policy));
         emit RemainderRelocked(ID, RECIPIENT, NET - DEFERRED_SHARE, MATURES_AT);
         vm.prank(STRANGER);
-        policy.submitDispute(attestation);
+        _submit(attestation);
 
         assertEq(vault.claimable(DEPOSITOR), DEFERRED_SHARE);
         assertEq(token.balanceOf(RECIPIENT), 0);
@@ -436,8 +451,8 @@ contract DisputeProtectionPolicyV3Test is Test {
         address recipient = address(new VaultUnawareRecipient());
         _settleDeferred(ID, recipient);
         _settleStaked(ID2);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
-        policy.submitDispute(_dispute(ID2, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID2, 24e6, SHARE));
         bytes32[] memory ids = new bytes32[](2);
         ids[0] = ID;
         ids[1] = ID2;
@@ -461,12 +476,12 @@ contract DisputeProtectionPolicyV3Test is Test {
     /// @dev The maker's favour: ⌈99.05e6 × 33,333,333 ÷ 100e6⌉ = 33,016,667, where floor would give 33,016,666.
     function test_ShareDisputeRoundsUpForTheMaker() public {
         _settleDeferred(ID, RECIPIENT);
-        policy.submitDispute(_dispute(ID, 33_333_333, SHARE));
+        _submit(_dispute(ID, 33_333_333, SHARE));
         assertEq(vault.claimable(DEPOSITOR), 33_016_667);
         _assertLock(ID, RECIPIENT, NET - 33_016_667, MATURES_AT);
 
         _settleDeferred(ID2, RECIPIENT);
-        policy.submitDispute(_dispute(ID2, 1, SHARE));
+        _submit(_dispute(ID2, 1, SHARE));
         assertEq(vault.claimable(DEPOSITOR), 33_016_667 + 1);
         _assertLock(ID2, RECIPIENT, NET - 1, MATURES_AT);
         _assertNothingStranded();
@@ -481,7 +496,7 @@ contract DisputeProtectionPolicyV3Test is Test {
             _settleDeferred(deferredId, RECIPIENT);
 
             uint256 claimableBefore = vault.claimable(DEPOSITOR);
-            policy.submitDispute(_dispute(stakedId, shares[index], SHARE));
+            _submit(_dispute(stakedId, shares[index], SHARE));
             assertEq(vault.claimable(DEPOSITOR) - claimableBefore, GROSS);
             assertEq(vault.stakeBalance(TAKER), 0);
             _assertOpen(stakedId, false);
@@ -489,7 +504,7 @@ contract DisputeProtectionPolicyV3Test is Test {
             assertTrue(disputes.isNullified(plainNullifier));
             assertFalse(disputes.isNullified(keccak256(abi.encode(SHARE, plainNullifier))));
 
-            policy.submitDispute(_dispute(deferredId, shares[index], SHARE));
+            _submit(_dispute(deferredId, shares[index], SHARE));
             assertEq(vault.claimable(DEPOSITOR) - claimableBefore, GROSS + NET);
             _assertOpen(deferredId, false);
             _assertLock(deferredId, address(0), 0, 0);
@@ -500,19 +515,19 @@ contract DisputeProtectionPolicyV3Test is Test {
 
     /// @dev Maturity bars only a share dispute that must relock a remainder; a share claim of the whole lock leaves
     /// nothing to relock and is allowed until release, like a full dispute.
-    function test_PartialShareDisputeAtOrAfterMaturityReverts() public {
+    function test_PartialShareDisputeAtOrAfterMaturityIsSkipped() public {
         _settleDeferred(ID, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory partialClaim = _dispute(ID, 24e6, SHARE);
 
         vm.warp(MATURES_AT);
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionMatured.selector, ID, MATURES_AT));
-        policy.submitDispute(partialClaim);
+        _expectSkip(ID, P.SkipReason.MATURED);
+        _submit(partialClaim);
         vm.warp(MATURES_AT + 30 days);
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionMatured.selector, ID, MATURES_AT));
-        policy.submitDispute(partialClaim);
+        _expectSkip(ID, P.SkipReason.MATURED);
+        _submit(partialClaim);
         _assertLock(ID, RECIPIENT, NET, MATURES_AT);
 
-        policy.submitDispute(_dispute(ID, GROSS, SHARE, keccak256("whole")));
+        _submit(_dispute(ID, GROSS, SHARE, keccak256("whole")));
         assertEq(vault.claimable(DEPOSITOR), NET);
         _assertOpen(ID, false);
     }
@@ -521,20 +536,20 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleStaked(ID);
         IDisputeVerifier.DisputeAttestation memory partialClaim = _dispute(ID, 24e6, SHARE);
         vm.warp(MATURES_AT - 1);
-        policy.submitDispute(partialClaim);
+        _submit(partialClaim);
         _assertLock(ID, TAKER, GROSS - 24e6, MATURES_AT);
     }
 
-    function test_SecondShareDisputeReverts() public {
+    function test_SecondShareDisputeIsSkipped() public {
         _settleDeferred(ID, RECIPIENT);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
 
         IDisputeVerifier.DisputeAttestation memory another = _dispute(ID, 10e6, SHARE, keccak256("another-scan"));
-        vm.expectRevert(abi.encodeWithSelector(P.AlreadyPartiallyDisputed.selector, ID));
-        policy.submitDispute(another);
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        _submit(another);
         IDisputeVerifier.DisputeAttestation memory whole = _dispute(ID, GROSS, SHARE, keccak256("whole"));
-        vm.expectRevert(abi.encodeWithSelector(P.AlreadyPartiallyDisputed.selector, ID));
-        policy.submitDispute(whole);
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        _submit(whole);
 
         assertEq(vault.claimable(DEPOSITOR), DEFERRED_SHARE);
         _assertLock(ID, RECIPIENT, NET - DEFERRED_SHARE, MATURES_AT);
@@ -545,16 +560,16 @@ contract DisputeProtectionPolicyV3Test is Test {
     function test_ShareDisputeThenReversalFullDisputeTakesRemainingLock() public {
         _settleDeferred(ID, RECIPIENT);
         _settleStaked(ID2);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
-        policy.submitDispute(_dispute(ID2, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID2, 24e6, SHARE));
         IDisputeVerifier.DisputeAttestation memory deferredReversal = _dispute(ID, 1, USD, REVERSAL_ID);
         IDisputeVerifier.DisputeAttestation memory stakedReversal = _dispute(ID2, 1, USD, keccak256("reversal-2"));
 
         vm.expectEmit(true, true, true, true, address(policy));
         emit DisputeResolved(ID, RECIPIENT, DEPOSITOR, NET - DEFERRED_SHARE, REVERSAL_ID);
-        policy.submitDispute(deferredReversal);
+        _submit(deferredReversal);
         vm.warp(MATURES_AT + 1 days);
-        policy.submitDispute(stakedReversal);
+        _submit(stakedReversal);
 
         assertEq(vault.claimable(DEPOSITOR), NET + GROSS);
         assertEq(vault.stakeBalance(RECIPIENT), 0);
@@ -572,7 +587,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 0, SHARE);
 
         vm.expectRevert(P.ZeroClaim.selector);
-        policy.submitDispute(attestation);
+        _submit(attestation);
 
         _assertOpen(ID, true);
         _assertLock(ID, RECIPIENT, NET, MATURES_AT);
@@ -604,64 +619,64 @@ contract DisputeProtectionPolicyV3Test is Test {
         bytes32 plainNullifier = keccak256(abi.encodePacked(METHOD, _disputeId(ID)));
         bytes32 shareNullifier = keccak256(abi.encode(SHARE, plainNullifier));
 
-        policy.submitDispute(share);
+        _submit(share);
         assertEq(vault.claimable(DEPOSITOR), 24e6);
         _assertLock(ID, lockOwner, 72e6, MATURES_AT);
         assertTrue(disputes.isNullified(shareNullifier));
         assertFalse(disputes.isNullified(plainNullifier));
 
-        vm.expectRevert(abi.encodeWithSelector(P.AlreadyPartiallyDisputed.selector, ID));
-        policy.submitDispute(share);
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        _submit(share);
 
-        policy.submitDispute(full);
+        _submit(full);
         assertEq(vault.claimable(DEPOSITOR), 96e6);
         assertTrue(disputes.isNullified(plainNullifier));
         _assertOpen(ID, false);
         _assertLock(ID, address(0), 0, 0);
 
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
-        policy.submitDispute(share);
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
-        policy.submitDispute(full);
+        _expectSkip(ID, P.SkipReason.STALE);
+        _submit(share);
+        _expectSkip(ID, P.SkipReason.STALE);
+        _submit(full);
         _assertNothingStranded();
     }
 
     function test_FullDisputeNullifierIsWrittenOnceAndCannotBeReused() public {
         _settleStaked(ID);
-        policy.submitDispute(_dispute(ID, 1, USD));
+        _submit(_dispute(ID, 1, USD));
         assertTrue(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
 
         _settleDeferred(ID2, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory reused = _dispute(ID2, 1, USD, _disputeId(ID));
         vm.expectRevert(bytes("Nullifier already exists"));
-        policy.submitDispute(reused);
+        _submit(reused);
         _assertOpen(ID2, true);
         _assertLock(ID2, RECIPIENT, NET, MATURES_AT);
     }
 
     function test_PartialShareNullifierCannotBeReusedOnAnotherProtection() public {
         _settleStaked(ID);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         _settleDeferred(ID2, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory reused = _dispute(ID2, 24e6, SHARE, _disputeId(ID));
         vm.expectRevert(bytes("Nullifier already exists"));
-        policy.submitDispute(reused);
+        _submit(reused);
         _assertOpen(ID2, true);
     }
 
-    function test_DisputeUnknownIntentReverts() public {
+    function test_DisputeUnknownIntentIsSkipped() public {
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 24e6, SHARE);
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
-        policy.submitDispute(attestation);
+        _expectSkip(ID, P.SkipReason.STALE);
+        _submit(attestation);
     }
 
-    function test_DisputeAfterReleaseReverts() public {
+    function test_DisputeAfterReleaseIsSkipped() public {
         _settleDeferred(ID, RECIPIENT);
         vm.warp(MATURES_AT);
         policy.release(_ids(ID));
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
-        policy.submitDispute(attestation);
+        _expectSkip(ID, P.SkipReason.STALE);
+        _submit(attestation);
     }
 
     /* ============ Dispute batches ============ */
@@ -719,7 +734,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleDeferred(ID, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
         uint256 snapshot = vm.snapshotState();
-        policy.submitDispute(attestation);
+        _submit(attestation);
         uint256 single = vault.claimable(DEPOSITOR);
         vm.revertToState(snapshot);
 
@@ -744,7 +759,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         for (uint256 index = 1; index < closed.length; ++index) {
             _settleDeferred(closed[index], RECIPIENT);
         }
-        policy.submitDispute(_dispute(closed[3], 1, USD));
+        _submit(_dispute(closed[3], 1, USD));
         vm.prank(DEPOSITOR);
         policy.waive(_ids(closed[2]));
         vm.warp(MATURES_AT);
@@ -839,7 +854,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _assertNothingStranded();
     }
 
-    /// @dev Evidence `submitDispute` would refuse on an open hold reverts the batch and leaves every hold as it was.
+    /// @dev Invalid evidence on an open hold reverts the batch and leaves every hold as it was.
     function test_InvalidEntryRevertsTheWholeBatch() public {
         _settleDeferred(ID, RECIPIENT);
         _settleDeferred(ID2, RECIPIENT);
@@ -875,7 +890,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     /// @dev A skip reads unverified data, so it must never pay, close or spend anything.
     function test_SkippedEntryChangesNothing() public {
         _settleDeferred(ID, RECIPIENT);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         IDisputeVerifier.DisputeAttestation memory unsigned = _dispute(ID, GROSS, SHARE, keccak256("unsigned"));
         unsigned.dataHash = bytes32(0);
         vm.record();
@@ -919,7 +934,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleDeferred(ID, RECIPIENT);
         blacklistToken.setBlacklisted(RECIPIENT, true);
 
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         assertEq(vault.claimable(DEPOSITOR), DEFERRED_SHARE);
         vm.prank(DEPOSITOR);
         vault.claim();
@@ -929,7 +944,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         vm.expectRevert(bytes(BLACKLISTED));
         policy.release(_ids(ID));
 
-        policy.submitDispute(_dispute(ID, 1, USD, REVERSAL_ID));
+        _submit(_dispute(ID, 1, USD, REVERSAL_ID));
         assertEq(vault.claimable(DEPOSITOR), NET - DEFERRED_SHARE);
         _assertOpen(ID, false);
         _assertNothingStranded();
@@ -943,14 +958,14 @@ contract DisputeProtectionPolicyV3Test is Test {
         ReentrantPayoutRecipientMock recipient = new ReentrantPayoutRecipientMock();
         _settleDeferred(ID, address(recipient));
         _settleDeferred(ID2, address(recipient));
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         IDisputeVerifier.DisputeAttestation memory reversal = _dispute(ID, 1, USD, REVERSAL_ID);
         IDisputeVerifier.DisputeAttestation memory second = _dispute(ID2, 1, USD);
         vm.warp(MATURES_AT);
 
         bytes[] memory payloads = new bytes[](3);
-        payloads[0] = abi.encodeCall(DisputeProtectionPolicyV3.submitDispute, (reversal));
-        payloads[1] = abi.encodeCall(DisputeProtectionPolicyV3.submitDispute, (second));
+        payloads[0] = abi.encodeCall(DisputeProtectionPolicyV3.submitDisputes, (_one(reversal)));
+        payloads[1] = abi.encodeCall(DisputeProtectionPolicyV3.submitDisputes, (_one(second)));
         payloads[2] = abi.encodeCall(DisputeProtectionPolicyV3.release, (_ids(ID2)));
         recipient.arm(address(policy), payloads);
         hookToken.setHookTarget(address(recipient));
@@ -1010,7 +1025,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         vm.prank(TAKER);
         vault.selectStakeOwner(stakeOwner);
         assertEq(policy.settleIntent(_context(ID, RECIPIENT)), address(0));
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         _assertLock(ID, stakeOwner, GROSS - 24e6, MATURES_AT);
 
         address[5] memory callers = [TAKER, RECIPIENT, stakeOwner, policy.owner(), STRANGER];
@@ -1085,7 +1100,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     function test_WaiveSkipsUnknownDisputedJustReleasedAndDuplicateEntries() public {
         bytes32 disputed = keccak256("disputed");
         _settleStaked(disputed);
-        policy.submitDispute(_dispute(disputed, 1, USD));
+        _submit(_dispute(disputed, 1, USD));
         _settleDeferred(ID, RECIPIENT);
         _settleDeferred(ID2, RECIPIENT);
         vm.warp(MATURES_AT);
@@ -1147,7 +1162,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _assertLock(ID2, RECIPIENT, NET, MATURES_AT);
         assertEq(token.balanceOf(RECIPIENT), 0);
 
-        policy.submitDispute(_dispute(ID2, 1, USD));
+        _submit(_dispute(ID2, 1, USD));
         assertEq(vault.claimable(DEPOSITOR), NET);
         _assertOpen(ID2, false);
         _assertLock(ID2, address(0), 0, 0);
@@ -1256,7 +1271,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 1, USD);
         vm.expectEmit(true, true, true, true, address(policy));
         emit DisputeResolved(ID, BACKER, DEPOSITOR, GROSS, _disputeId(ID));
-        policy.submitDispute(attestation);
+        _submit(attestation);
         assertEq(vault.claimable(DEPOSITOR), GROSS);
         assertEq(vault.stakeBalance(BACKER), 1e6);
         assertEq(token.balanceOf(RECIPIENT), NET);
@@ -1268,7 +1283,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleDeferred(ID, RECIPIENT);
         _stake(BACKER, GROSS);
         _back(BACKER, ID);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         assertEq(vault.claimable(DEPOSITOR), 24e6);
         _assertLock(ID, BACKER, GROSS - 24e6, MATURES_AT);
         _assertPartiallyDisputed(ID, false);
@@ -1281,7 +1296,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     /// @dev What is left of the payout is paid, and only that remainder needs backing: the maker already has the rest.
     function test_BackingAfterAShareDisputeBacksTheRemainder() public {
         _settleDeferred(ID, RECIPIENT);
-        policy.submitDispute(_dispute(ID, 24e6, SHARE));
+        _submit(_dispute(ID, 24e6, SHARE));
         uint256 remainder = NET - DEFERRED_SHARE;
         _stake(BACKER, remainder);
         _back(BACKER, ID);
@@ -1290,9 +1305,9 @@ contract DisputeProtectionPolicyV3Test is Test {
         _assertPartiallyDisputed(ID, false);
 
         IDisputeVerifier.DisputeAttestation memory second = _dispute(ID, 10e6, SHARE, keccak256("another-scan"));
-        vm.expectRevert(abi.encodeWithSelector(P.AlreadyPartiallyDisputed.selector, ID));
-        policy.submitDispute(second);
-        policy.submitDispute(_dispute(ID, 1, USD, REVERSAL_ID));
+        _expectSkip(ID, P.SkipReason.PARTIALLY_DISPUTED);
+        _submit(second);
+        _submit(_dispute(ID, 1, USD, REVERSAL_ID));
         assertEq(vault.claimable(DEPOSITOR), NET);
         assertEq(vault.stakeBalance(BACKER), 0);
         _assertNothingStranded();
@@ -1430,7 +1445,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         payloads[0] = abi.encodeCall(DisputeProtectionPolicyV3.backWithStake, (_ids(ID)));
         payloads[1] = abi.encodeCall(DisputeProtectionPolicyV3.release, (_ids(ID)));
         payloads[2] = abi.encodeCall(DisputeProtectionPolicyV3.backWithStake, (_ids(ID2)));
-        payloads[3] = abi.encodeCall(DisputeProtectionPolicyV3.submitDispute, (_dispute(ID, 1, USD)));
+        payloads[3] = abi.encodeCall(DisputeProtectionPolicyV3.submitDisputes, (_one(_dispute(ID, 1, USD))));
         payloads[4] = abi.encodeCall(DisputeProtectionPolicyV3.waive, (_ids(ID)));
         recipient.arm(address(policy), payloads);
         hookToken.setHookTarget(address(recipient));

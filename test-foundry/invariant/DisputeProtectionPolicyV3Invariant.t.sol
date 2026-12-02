@@ -26,6 +26,21 @@ import {AttestationVerifierMock} from "../mocks/AttestationVerifierMock.sol";
 /// releases, waivers, backings
 /// and time, and keeps ghost accounting of what each protection has paid out.
 contract DisputeProtectionPolicyV3Handler is Test {
+
+    /// @dev A single dispute is a list of one.
+    function _one(IDisputeVerifier.DisputeAttestation memory attestation)
+        internal
+        pure
+        returns (IDisputeVerifier.DisputeAttestation[] memory list)
+    {
+        list = new IDisputeVerifier.DisputeAttestation[](1);
+        list[0] = attestation;
+    }
+
+    function _submit(IDisputeVerifier.DisputeAttestation memory attestation) internal {
+        policy.submitDisputes(_one(attestation));
+    }
+
     error UnexpectedRevert(bytes reason);
     error PaidBeforeMaturity(bytes32 intentHash, uint64 maturesAt, uint256 paidAt);
 
@@ -121,12 +136,10 @@ contract DisputeProtectionPolicyV3Handler is Test {
         IDisputeVerifier.DisputeAttestation memory attestation =
             _dispute(intentHash, bound(rawClaim, 1, 2 * MAX_AMOUNT), SHARE, ownId);
         uint256 depositorBefore = vault.claimable(DEPOSITOR);
-        try policy.submitDispute(attestation) {
-            delivered[intentHash] += vault.claimable(DEPOSITOR) - depositorBefore;
-            if (policy.getProtection(intentHash).partiallyDisputed) relocked[intentHash] = true;
-        } catch (bytes memory reason) {
-            _expect(reason, P.ProtectionNotFound.selector, P.AlreadyPartiallyDisputed.selector, P.ProtectionMatured.selector);
-        }
+        // A closed, already partly disputed or matured hold is skipped, never reverted.
+        policy.submitDisputes(_one(attestation));
+        delivered[intentHash] += vault.claimable(DEPOSITOR) - depositorBefore;
+        if (policy.getProtection(intentHash).partiallyDisputed) relocked[intentHash] = true;
     }
 
     function fullDispute(uint256 index, bool ownId) external {
@@ -134,11 +147,8 @@ contract DisputeProtectionPolicyV3Handler is Test {
         bytes32 intentHash = intents[index % intents.length];
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(intentHash, 1, USD, ownId);
         uint256 depositorBefore = vault.claimable(DEPOSITOR);
-        try policy.submitDispute(attestation) {
-            delivered[intentHash] += vault.claimable(DEPOSITOR) - depositorBefore;
-        } catch (bytes memory reason) {
-            _expect(reason, P.ProtectionNotFound.selector, P.ProtectionNotFound.selector, P.ProtectionNotFound.selector);
-        }
+        policy.submitDisputes(_one(attestation));
+        delivered[intentHash] += vault.claimable(DEPOSITOR) - depositorBefore;
     }
 
     /// @dev Never reverts on signed evidence: whatever closed or narrowed a hold first, its entry is skipped.

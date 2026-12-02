@@ -59,8 +59,6 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     error NotMatured(uint64 maturesAt, uint64 currentTime);
     error InvalidDisputeWindow(uint256 window);
     error ZeroClaim();
-    error ProtectionMatured(bytes32 intentHash, uint64 maturesAt);
-    error AlreadyPartiallyDisputed(bytes32 intentHash);
     error OwnershipRenunciationDisabled();
     error PaymentMethodMismatch(bytes32 intentHash, bytes32 expected, bytes32 actual);
     error ReleaseNotCovered(bytes32 intentHash, uint256 releaseAmount, uint256 provenAmount);
@@ -128,29 +126,23 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     function backWithStake(bytes32[] calldata _intentHashes) external;
 
     /**
-     * @notice Resolves valid dispute evidence into an immediately claimable depositor award.
+     * @notice Resolves each listed dispute, in order, into an immediately claimable depositor award. A single dispute is
+     * a list of one.
      * @dev A share dispute (`paymentCurrency == RELEASE_SHARE_CURRENCY`) signs the maker's claim in release-amount
      * units in `paymentAmount` and pays ⌈lock × min(claim, releaseAmount) ÷ releaseAmount⌉. The paid remainder is
      * relocked for the lock owner until the original maturity, so a later reversal of the paid part can still be
-     * disputed; the protection stays open, marked partially disputed, with any releaseAt cleared, and no
-     * held payment proof can release it early. A share dispute that leaves a remainder must land before maturity and consumes
+     * disputed; the protection stays open, marked partially disputed, with any releaseAt cleared, and no held payment
+     * proof can release it early. A share dispute that leaves a remainder consumes
      * `keccak256(abi.encode(RELEASE_SHARE_CURRENCY, disputeNullifier))`, preserving the verifier's plain nullifier
      * for a full dispute with the same dispute ID. Every dispute that closes the protection consumes the plain
-     * nullifier. A protection takes one share dispute only. Any other currency pays the whole remaining lock and
-     * closes the protection, until it is released.
-     * @param _attestation Signed dispute evidence for a settled intent.
-     */
-    function submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) external;
-
-    /**
-     * @notice Resolves each listed dispute as `submitDispute` does, in order.
-     * @dev Per entry: no open protection emits `DisputeSkipped(STALE)`; a share dispute on a protection that already
-     * took one emits `DisputeSkipped(PARTIALLY_DISPUTED)`; a share dispute that leaves a remainder at or after maturity
-     * emits `DisputeSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of anything, and
-     * success does not mean every entry resolved: callers read `DisputeResolved` per intent. Any other entry
-     * `submitDispute` would refuse reverts the whole call. Awards are credited, not transferred, so no
-     * depositor can make another's entry fail. Callers size batches for the block gas limit and any per-transaction
-     * gas cap.
+     * nullifier. Any other currency pays the whole remaining lock and closes the protection, until it is released.
+     * Per entry, before any verification: no open protection emits `DisputeSkipped(STALE)`; a share dispute on a
+     * protection that already took one emits `DisputeSkipped(PARTIALLY_DISPUTED)`; a share dispute that would leave a
+     * remainder at or after maturity emits `DisputeSkipped(MATURED)`. Skipped entries are not verified, so a skip is
+     * not evidence of anything, and success does not mean every entry resolved: each entry ends in exactly one
+     * `DisputeResolved` (with `RemainderRelocked` after a share dispute) or `DisputeSkipped`. Invalid evidence or a
+     * zero share claim reverts the whole call. Awards are credited, not transferred, so no depositor can make
+     * another's entry fail. Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _attestations Signed dispute evidence, one per settled intent.
      */
     function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external;

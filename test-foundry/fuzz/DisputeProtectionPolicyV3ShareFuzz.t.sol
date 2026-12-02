@@ -22,6 +22,21 @@ import {AttestationVerifierMock} from "../mocks/AttestationVerifierMock.sol";
 /// @notice Share-dispute maths through the real policy and vault: the maker's share is the rounded-up proportional
 /// claim, never exceeds the lock, and the share plus the relocked remainder is exactly the lock.
 contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
+
+    /// @dev A single dispute is a list of one.
+    function _one(IDisputeVerifier.DisputeAttestation memory attestation)
+        internal
+        pure
+        returns (IDisputeVerifier.DisputeAttestation[] memory list)
+    {
+        list = new IDisputeVerifier.DisputeAttestation[](1);
+        list[0] = attestation;
+    }
+
+    function _submit(IDisputeVerifier.DisputeAttestation memory attestation) internal {
+        policy.submitDisputes(_one(attestation));
+    }
+
     uint256 internal constant MAX_RELEASE = 1_000_000_000e6;
     uint64 internal constant WINDOW = 14 days;
     bytes32 internal constant METHOD = keccak256("venmo");
@@ -90,7 +105,7 @@ contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
         claim = bound(claim, 1, type(uint256).max);
         _settle(releaseAmount, lockAmount, deferredPayout);
 
-        policy.submitDispute(_shareDispute(claim));
+        _submit(_shareDispute(claim));
 
         uint256 share = vault.claimable(DEPOSITOR);
         (address lockOwner, uint256 remainder, uint64 maturesAt) = vault.locks(ID);
@@ -121,7 +136,7 @@ contract DisputeProtectionPolicyV3ShareFuzzTest is Test {
         // Keep at least one unit in the lock after rounding up the maker's share.
         uint256 claim = bound(rawClaim, 1, releaseAmount - (releaseAmount + lockAmount - 1) / lockAmount);
         _settle(releaseAmount, lockAmount, deferred);
-        policy.submitDispute(_shareDispute(claim));
+        _submit(_shareDispute(claim));
         uint256 award = vault.claimable(DEPOSITOR);
         assertTrue(policy.getProtection(ID).partiallyDisputed);
 

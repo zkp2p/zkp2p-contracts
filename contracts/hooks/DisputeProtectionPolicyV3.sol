@@ -207,14 +207,6 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /// @inheritdoc IDisputeProtectionPolicyV3
-    function submitDispute(IDisputeVerifier.DisputeAttestation calldata _attestation) external override nonReentrant {
-        if (protections[_attestation.intentHash].depositor == address(0)) {
-            revert ProtectionNotFound(_attestation.intentHash);
-        }
-        _submitDispute(_attestation);
-    }
-
-    /// @inheritdoc IDisputeProtectionPolicyV3
     function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external override nonReentrant {
         for (uint256 i = 0; i < _attestations.length; i++) {
             (bool skipped, SkipReason reason) = _disputeSkip(_attestations[i]);
@@ -294,12 +286,12 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         (address lockOwner, uint256 lockAmount, uint64 maturesAt) = stakeVault.locks(intentHash);
         uint256 compensatedAmount = lockAmount;
         if (details.paymentCurrency == RELEASE_SHARE_CURRENCY) {
-            if (protection.partiallyDisputed) revert AlreadyPartiallyDisputed(intentHash);
             compensatedAmount = _shareOf(lockAmount, protection.releaseAmount, details.paymentAmount);
             if (compensatedAmount == 0) revert ZeroClaim();
         }
+        // `_disputeSkip` has already skipped a second share dispute and a share that would leave a remainder at or
+        // after maturity, which the vault could not relock.
         uint256 remainder = lockAmount - compensatedAmount;
-        if (remainder != 0 && block.timestamp >= maturesAt) revert ProtectionMatured(intentHash, maturesAt);
 
         if (remainder == 0) {
             delete protections[intentHash];

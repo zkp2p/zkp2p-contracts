@@ -31,6 +31,21 @@ import {ReentrantPayoutRecipientMock} from "../../mocks/ReentrantPayoutRecipient
  * fulfilment does.
  */
 contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
+
+    /// @dev A single dispute is a list of one.
+    function _one(IDisputeVerifier.DisputeAttestation memory attestation)
+        internal
+        pure
+        returns (IDisputeVerifier.DisputeAttestation[] memory list)
+    {
+        list = new IDisputeVerifier.DisputeAttestation[](1);
+        list[0] = attestation;
+    }
+
+    function _submit(IDisputeVerifier.DisputeAttestation memory attestation) internal {
+        policy.submitDisputes(_one(attestation));
+    }
+
     event ProtectionReleased(bytes32 indexed intentHash);
     event DisputeResolved(
         bytes32 indexed intentHash,
@@ -41,6 +56,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     );
     event HeldPaymentProven(bytes32 indexed intentHash, uint64 dueAt);
     event ProofSkipped(bytes32 indexed intentHash, P.SkipReason reason);
+    event DisputeSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event EarlyPayoutFailed(bytes32 indexed intentHash);
     event BackingSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event PaymentVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
@@ -448,7 +464,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     /// disputable: a fresh proof is skipped unverified.
     function test_ProofAfterShareDisputeIsSkipped() public {
         _settleStaked(ID);
-        policy.submitDispute(_dispute(ID, 24e6));
+        _submit(_dispute(ID, 24e6));
 
         vm.recordLogs();
         policy.proveHeldPayments(_batch(_proof(ID, 0)));
@@ -476,7 +492,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(_releaseAt(ID), START + 3 days);
 
         vm.warp(START + 2 days);
-        policy.submitDispute(_dispute(ID, 50e6));
+        _submit(_dispute(ID, 50e6));
         uint256 remainder = NET - vault.claimable(DEPOSITOR);
         assertEq(_releaseAt(ID), 0);
 
@@ -490,7 +506,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(maturesAt, MATURES_AT);
 
         vm.warp(START + 5 days);
-        policy.submitDispute(_reversal(ID));
+        _submit(_reversal(ID));
         assertEq(vault.claimable(DEPOSITOR), NET);
         assertFalse(_isOpen(ID));
         _assertNothingStranded();
@@ -653,7 +669,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         emit ProofSkipped(ID, P.SkipReason.MATURED);
         policy.proveHeldPayments(_batch(_proof(ID, 0)));
 
-        policy.submitDispute(_dispute(ID, GROSS));
+        _submit(_dispute(ID, GROSS));
         assertEq(vault.claimable(DEPOSITOR), NET);
         assertFalse(_isOpen(ID));
         _assertNothingStranded();
@@ -726,8 +742,9 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(token.balanceOf(RECIPIENT), NET);
         assertFalse(_isOpen(ID));
 
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
-        policy.submitDispute(dispute);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit DisputeSkipped(ID, P.SkipReason.STALE);
+        _submit(dispute);
         vm.expectEmit(true, false, false, true, address(policy));
         emit ProofSkipped(ID, P.SkipReason.STALE);
         policy.proveHeldPayments(proofs);
@@ -745,7 +762,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         emit DisputeResolved(ID, RECIPIENT, DEPOSITOR, 23_772_000, keccak256(abi.encode("dispute", ID)));
         vm.expectEmit(true, true, false, true, address(policy));
         emit RemainderRelocked(ID, RECIPIENT, NET - 23_772_000, MATURES_AT);
-        policy.submitDispute(_dispute(ID, 24e6));
+        _submit(_dispute(ID, 24e6));
         assertEq(_releaseAt(ID), 0);
         assertTrue(policy.getProtection(ID).partiallyDisputed);
 
@@ -764,7 +781,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         policy.proveHeldPayments(_batch(_proof(ID, 1 days)));
         vm.warp(START + 2 days);
 
-        policy.submitDispute(_dispute(ID, GROSS));
+        _submit(_dispute(ID, GROSS));
         assertEq(vault.claimable(DEPOSITOR), GROSS);
         assertFalse(_isOpen(ID));
     }
@@ -779,7 +796,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         V.VerifyPaymentData[] memory proofs = _batch(_proof(ID, 0));
         bytes[] memory payloads = new bytes[](3);
         payloads[0] = abi.encodeCall(DisputeProtectionPolicyV3.proveHeldPayments, (_batch(_proof(ID2, 0))));
-        payloads[1] = abi.encodeCall(DisputeProtectionPolicyV3.submitDispute, (_dispute(ID2, GROSS)));
+        payloads[1] = abi.encodeCall(DisputeProtectionPolicyV3.submitDisputes, (_one(_dispute(ID2, GROSS))));
         payloads[2] = abi.encodeCall(DisputeProtectionPolicyV3.proveHeldPayments, (proofs));
         recipient.arm(address(policy), payloads);
         hookToken.setHookTarget(address(recipient));
