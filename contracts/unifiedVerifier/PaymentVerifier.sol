@@ -23,7 +23,8 @@ import { IPaymentVerifierV3 } from "../interfaces/IPaymentVerifierV3.sol";
  * Both paths share decoding, field checks and the signature check, and differ in what ties a proof to its intent:
  * - fulfilment: the snapshot matches the orchestrator's live intent, and every nullifier is unused;
  * - held proof: its last nullifier is already bound to the intent, which only its fulfilment binds, and the signer is
- *   one `heldAttestationVerifier` trusts (the enclave only). Its other nullifiers are bound now.
+ *   one `heldAttestationVerifier` trusts, which governance can set apart from fulfilment's. Its other nullifiers are
+ *   bound now.
  * A held proof carries a bound nullifier, so it can never fulfil an intent, and a fulfilment proof of an unfulfilled
  * intent carries none, so it can never pass as a held proof. The attestation service puts the order's day-0 evidence
  * nullifier last, which commits to every term the order was fulfilled on, so a held proof also cannot restate them.
@@ -66,7 +67,7 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
      * @param _nullifierRegistry NullifierRegistryV3, declared through the V2 interface the shared base uses; it exposes
      * `isNullified`, `addNullifier` and `intentHashByNullifier` with the same signatures.
      * @param _attestationVerifier Verifier for fulfilment proofs.
-     * @param _heldAttestationVerifier Verifier for held proofs; it must trust only the enclave's key.
+     * @param _heldAttestationVerifier Verifier for held proofs; any key it trusts can end holds early.
      */
     constructor(
         IOrchestratorRegistry _orchestratorRegistry,
@@ -145,8 +146,8 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
     }
 
     /**
-     * ONLY OWNER: Replaces the verifier for held proofs. It must trust only the enclave's key: a key it trusts can
-     * end holds early.
+     * ONLY OWNER: Replaces the verifier for held proofs, for example to trust fewer keys than fulfilment: a key it
+     * trusts can end holds early.
      * @param _newVerifier New deployed attestation verifier.
      */
     function setHeldAttestationVerifier(address _newVerifier) external onlyOwner {

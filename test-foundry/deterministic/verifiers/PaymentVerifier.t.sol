@@ -25,8 +25,8 @@ import {
 } from "../../mocks/UnifiedPaymentVerifierV4CallerHarness.sol";
 
 /**
- * @notice PaymentVerifier wired as the DPPV3 rollout wires it: fulfilment trusts the enclave and support's signer
- * (threshold one), held proofs trust the enclave alone, and NullifierRegistryV3 reads through its predecessors.
+ * @notice PaymentVerifier with distinct verifiers: fulfilment trusts the enclave and support's signer (threshold one),
+ * held proofs only the enclave, so each check provably uses its own. The rollout gives both the live verifier.
  */
 contract PaymentVerifierTest is Test {
     event PaymentVerified(
@@ -423,7 +423,7 @@ contract PaymentVerifierTest is Test {
         _fulfil(INTENT_A, sameKeys);
     }
 
-    function test_HeldProofTrustsOnlyTheEnclave() public {
+    function test_HeldProofTrustsOnlyItsOwnVerifier() public {
         _fulfil(INTENT_A, _proof(INTENT_A, _keys(DAY0_KEY), "", ENCLAVE_KEY));
         bytes memory data =
             abi.encode(_payment(FRESH_PAYMENT_ID), _snapshot(INTENT_A), abi.encode(uint256(0)), _keys(FRESH_KEY, DAY0_KEY));

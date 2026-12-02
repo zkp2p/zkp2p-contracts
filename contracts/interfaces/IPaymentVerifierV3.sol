@@ -45,7 +45,7 @@ interface IPaymentVerifierV3 is IPaymentVerifierV2 {
 
     event HeldAttestationVerifierUpdated(address indexed oldVerifier, address indexed newVerifier);
 
-    /// @notice Verifier for fresh proofs of fulfilled orders; it trusts only the enclave's key.
+    /// @notice Verifier for fresh proofs of fulfilled orders. Any key it trusts can end holds early.
     function heldAttestationVerifier() external view returns (IAttestationVerifier);
 
     /**
