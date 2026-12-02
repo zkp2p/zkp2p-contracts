@@ -225,16 +225,18 @@
     and `upv5RoutesActive` (used by lane 31) are lane 49's, except that NullifierRegistryV3's writers may also be
     `[UPV5, lane 50's PaymentVerifier]`, the set the DPPV3 authorise batch leaves. `yarn upv5:postconditions` accepts
     the same set. Tagged runs still delegate to the historical lane.
-- Lane `50` (`deploy/50_deploy_dispute_protection_policy_v3_stack.ts`) deploys `EnclaveAttestationVerifier`,
-  `DisputeVerifierV2ForDppV3`, `PaymentVerifier` and `DisputeProtectionPolicyV3` (zkp2p-contracts#403) on Base staging
-  and Base. Runbook: `docs/releases/dppv3-cutover.md`.
+- Lane `50` (`deploy/50_deploy_dispute_protection_policy_v3_stack.ts`) deploys `DisputeVerifierV2ForDppV3`,
+  `PaymentVerifier` and `DisputeProtectionPolicyV3` (zkp2p-contracts#403) on Base staging and Base. Runbook:
+  `docs/releases/dppv3-cutover.md`.
   - **Inputs:** pinned in `DPPV3_BASE_RELEASE` / `DPPV3_BASE_STAGING_RELEASE` and checked on-chain before the first
-    transaction. The enclave signer is configuration; re-confirm it against attestation-service before each deploy.
-  - **Effects:** adds exactly UPV5's payment methods to `PaymentVerifier`; Base then transfers
-    `EnclaveAttestationVerifier` and `PaymentVerifier` to the Safe (both single-step). No controller, writer, route or
-    settlement policy changes. Local networks skip.
-  - **PaymentVerifier:** UPV5's successor on the same NullifierRegistryV3. Its fulfilment verifier is the live
-    `MultiAttestationVerifier`; its held-proof verifier is `EnclaveAttestationVerifier`. V3 launches with UPV5 still
+    transaction. The enclave signer is configuration; re-confirm it against attestation-service before each deploy
+    (the live MultiAttestationVerifier must list it).
+  - **Effects:** adds exactly UPV5's payment methods to `PaymentVerifier`; Base then transfers `PaymentVerifier` to
+    the Safe (single-step). No controller, writer, route or settlement policy changes. Local networks skip.
+  - **Attestation:** no dedicated enclave verifier (Kartik, 2026-12-02). `DisputeVerifierV2ForDppV3` and both of
+    PaymentVerifier's verifiers use the live `MultiAttestationVerifier` (enclave and support witnesses, threshold 1),
+    so support's key can also end holds for now.
+  - **PaymentVerifier:** UPV5's successor on the same NullifierRegistryV3. V3 launches with UPV5 still
     fulfilling every order: the authorise batch makes PaymentVerifier a NullifierRegistryV3 writer only so held proofs
     can tie a fresh payment to a fulfilled order. Routing methods to it and removing UPV5's writer is a later lane.
     Lane 50 requires its methods to equal UPV5's only before the handover and records them; afterwards `yarn dppv3`

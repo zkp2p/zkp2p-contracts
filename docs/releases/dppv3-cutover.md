@@ -2,7 +2,7 @@
 
 Status: not started. Base staging first, then Base. Contracts: zkp2p-contracts#403.
 
-V3 launches with UPV5 still fulfilling every order. Its `PaymentVerifier` only ties held proofs: an enclave-signed fresh
+V3 launches with UPV5 still fulfilling every order. Its `PaymentVerifier` only ties held proofs: a witness-signed fresh
 proof of a fulfilled order's payment that can end a V3 hold early. Routing payment methods to `PaymentVerifier` and
 removing UPV5's write permission is a later, separate lane; nothing here touches a route.
 
@@ -13,9 +13,8 @@ passive deploy, no script here signs or sends anything.
 
 | Deployment record | Contract | Constructor | Owner |
 | --- | --- | --- | --- |
-| `EnclaveAttestationVerifier` | `MultiAttestationVerifier` | `([enclave signer], 1)` | governance, after one single-step transfer |
-| `DisputeVerifierV2ForDppV3` | `DisputeVerifierV2` | `(governance, NullifierRegistryV3, EnclaveAttestationVerifier)` | governance from construction |
-| `PaymentVerifier` | `PaymentVerifier` | `(OrchestratorRegistry, NullifierRegistryV3, MultiAttestationVerifier, EnclaveAttestationVerifier)` | governance, after UPV5's payment methods are added and one single-step transfer |
+| `DisputeVerifierV2ForDppV3` | `DisputeVerifierV2` | `(governance, NullifierRegistryV3, MultiAttestationVerifier)` | governance from construction |
+| `PaymentVerifier` | `PaymentVerifier` | `(OrchestratorRegistry, NullifierRegistryV3, MultiAttestationVerifier, MultiAttestationVerifier)` | governance, after UPV5's payment methods are added and one single-step transfer |
 | `DisputeProtectionPolicyV3` (V3) | `DisputeProtectionPolicyV3` | `(governance, StakeVaultV2, DisputeVerifierV2ForDppV3, PaymentVerifier, DisputeNullifierRegistry, OrchestratorRegistry)` | governance from construction |
 
 Governance is read from `OrchestratorV4.owner()` and must equal the release pin: the Safe on Base, the staging signer
@@ -24,15 +23,16 @@ on Base staging.
 - **V3's dispute verifier is its own instance.** DisputeProtectionPolicyV2 (V2) pays the whole lock for any dispute its
   verifier accepts, so sharing one would let a V3 share claim take a whole V2 hold. Never call
   `V2.setDisputeVerifier` with V3's verifier, or the reverse.
-- **Only the enclave can end or dispute a V3 hold.** `DisputeVerifierV2ForDppV3` and PaymentVerifier's held-proof
-  verifier are `EnclaveAttestationVerifier`, which trusts only the enclave signer. PaymentVerifier's fulfilment verifier
-  is the live `MultiAttestationVerifier` (the pins' `multiAttestationVerifier`, which UPV5 also uses), which accepts
-  further witnesses; it stays unused until the routing lane. Rotating the enclave signer takes a witness change on both
-  attestation verifiers. Update `enclaveSigner` in `deployments/parameters.ts` in the same change.
+- **One attestation verifier for everything.** There is no dedicated enclave verifier (Kartik, 2026-12-02).
+  `DisputeVerifierV2ForDppV3` and both of PaymentVerifier's verifiers (fulfilment and held proofs) are the live
+  `MultiAttestationVerifier`, the pins' `multiAttestationVerifier`, which UPV5 also uses: enclave and support witnesses,
+  threshold 1. Support's key can therefore also end and dispute V3 holds; that is accepted for now. `verify` requires
+  all three to equal the pin and the pin to list the enclave signer. Rotating the enclave signer is one witness change
+  on that verifier; update `enclaveSigner` in `deployments/parameters.ts` in the same change.
 - **PaymentVerifier mirrors UPV5.** It writes to UPV5's NullifierRegistryV3 under UPV5's EIP-712 name and version, and
   the lane gives it exactly UPV5's payment methods. A held proof's last nullifier must already be bound to the order by
   its UPV5 fulfilment, so early release works from the mount on.
-- **The addresses** join the package under the four record names above. A network that has not deployed them has no
+- **The addresses** join the package under the three record names above. A network that has not deployed them has no
   entry, not a zero address. The package also exports PaymentVerifier's ABI.
 
 ## States
@@ -62,8 +62,8 @@ and confirms each address with `isController`. `--from-deployment` replays the v
 | Command | What it does |
 | --- | --- |
 | `yarn dppv3 <network> plan` | Read-only. Before the deploy: checks every predecessor and prints the constructors. Afterwards: prints the current state and the next batch. |
-| `yarn deploy:dppv3:<network>` | Lane 50, tagged, with its `ENABLE_*` flag. Deploys the four contracts, adds UPV5's payment methods to `PaymentVerifier`, hands `EnclaveAttestationVerifier` and `PaymentVerifier` to governance on Base, verifies the result in `untouched`, then exports the deployment output. Changes no controller, writer, route or policy. |
-| `yarn verify:dppv3:<network>` | Basescan source verification of the four records. |
+| `yarn deploy:dppv3:<network>` | Lane 50, tagged, with its `ENABLE_*` flag. Deploys the three contracts, adds UPV5's payment methods to `PaymentVerifier`, hands `PaymentVerifier` to governance on Base, verifies the result in `untouched`, then exports the deployment output. Changes no controller, writer, route or policy. |
+| `yarn verify:dppv3:<network>` | Basescan source verification of the three records. |
 | `yarn dppv3 <network> verify --phase <state>` | Read-only. Every check at one block; exits 1 if any fails. |
 | `yarn dppv3 <network> build <batch>` | Verifies the batch's starting state, simulates it from the owner, then writes it. Refuses on any failure. |
 | `yarn dppv3 <network> check <batch>` | Re-derives the written file byte for byte from the records and pins. |
@@ -126,12 +126,12 @@ response for staging. `plan` also requires it to be a current witness of the liv
 
 Expected:
 
-- `plan` prints `PASS` on every line, then `governance={"kind":"EOA"}` and the four constructors;
-- the lane deploys four contracts, then sends one `PaymentVerifier.addPaymentMethod` per UPV5 method, in UPV5's
+- `plan` prints `PASS` on every line, then `governance={"kind":"EOA"}` and the three constructors;
+- the lane deploys three contracts, then sends one `PaymentVerifier.addPaymentMethod` per UPV5 method, in UPV5's
   order, and nothing else;
 - `verify` prints `PASS` on every line and exits 0.
 
-The recording PR holds the four `deployments/base_staging/*.json` records and
+The recording PR holds the three `deployments/base_staging/*.json` records and
 `deployments/outputs/baseStagingContracts.ts`. After it merges:
 
 ```bash
@@ -171,9 +171,9 @@ yarn verify:dppv3:base
 yarn dppv3 base verify --phase untouched
 ```
 
-Expected: as on staging, with governance kind `Safe` and its threshold, owners and nonce, plus two `transferOwnership`
-calls to the Safe after the payment methods: `EnclaveAttestationVerifier`, then `PaymentVerifier`. Both are single-step
-`Ownable`, and the other two are constructed with the Safe as owner, so the Safe has nothing to accept.
+Expected: as on staging, with governance kind `Safe` and its threshold, owners and nonce, plus one `transferOwnership`
+of `PaymentVerifier` to the Safe after the payment methods. It is single-step `Ownable`, and the other two are
+constructed with the Safe as owner, so the Safe has nothing to accept.
 
 ```bash
 yarn dppv3 base build authorise        # commit the JSON and sidecar
@@ -225,7 +225,7 @@ yarn dppv3 <network> build deauthorise  # authorised → untouched
 
 `yarn test:dppv3-fork` runs plan, deploy, verify, every batch and every reversal on local anvil forks of Base staging
 and Base, with the owners impersonated. It opens V2 and V3 holds through the real escrow, orchestrator and UPV5, ends V3
-holds with enclave-signed held proofs through PaymentVerifier, and breaks each verified property in turn. It needs `BASE_FORK_RPC_URL`, refuses any endpoint but its own local anvil for
+holds with witness-signed held proofs through PaymentVerifier, and breaks each verified property in turn. It needs `BASE_FORK_RPC_URL`, refuses any endpoint but its own local anvil for
 writes, and loads no key.
 
 ```bash
