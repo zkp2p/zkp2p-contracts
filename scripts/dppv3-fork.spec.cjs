@@ -442,15 +442,20 @@ async function rehearseHolds(ctx) {
     const before = await claim(), quarter = hold.lock.amount.div(4);
     assert.ok(quarter.mul(4).eq(hold.lock.amount));
     const partial = await dispute(hold, share, disputeVerifier.address, enclaveWitness);
-    await mined(v3.submitDispute(partial));
+    await mined(v3.submitDisputes([partial]));
     assert.ok((await claim()).sub(before).eq(quarter));
     const remainder = await vault.locks(hold.hash);
     assert.ok(remainder.amount.eq(quarter.mul(3)));
     assert.ok(remainder.maturesAt.eq(hold.lock.maturesAt));
     assert.equal(remainder.stakeOwner, hold.lock.stakeOwner);
     assert.equal((await v3.getProtection(hold.hash)).partiallyDisputed, true);
-    await assert.rejects(v3.callStatic.submitDispute(partial), /AlreadyPartiallyDisputed/);
-    await mined(v3.submitDispute(await dispute(hold, usd, disputeVerifier.address, enclaveWitness)));
+    // A second share claim is skipped, not reverted, so it never sinks a batch.
+    const repeat = await mined(v3.submitDisputes([partial]));
+    assert.deepEqual(repeat.events.filter((e) => e.event === "DisputeSkipped").map((e) => [e.args.intentHash, e.args.reason]),
+      [[hold.hash, 1]]);
+    assert.ok((await claim()).sub(before).eq(quarter));
+    assert.ok((await vault.locks(hold.hash)).amount.eq(quarter.mul(3)));
+    await mined(v3.submitDisputes([await dispute(hold, usd, disputeVerifier.address, enclaveWitness)]));
     assert.ok((await claim()).sub(before).eq(hold.lock.amount));
     await assertClosed(v3, hold.hash);
   };
@@ -486,7 +491,7 @@ async function rehearseHolds(ctx) {
 
     await shareThenFull(await open("share-payout", v3));
     await shareThenFull(await open("share-stake", v3, true));
-    log("Quarter claims and same-ID full disputes resolved both deferred and staked holds");
+    log("Quarter claims, a skipped repeat share and same-ID full disputes resolved both deferred and staked holds");
 
     const immediate = await open("held-now", v3);
     const valid = await heldProof(immediate, 0);
@@ -496,8 +501,8 @@ async function rehearseHolds(ctx) {
     await assert.rejects(v3.callStatic.proveHeldPayments([(await heldProof(immediate, 0, { anchorFirst: true })).entry]),
       /UPV: Intent not fulfilled/);
     const invalidDispute = await dispute(immediate, usd, disputeVerifier.address, paymentWitness);
-    await assert.rejects(v3.callStatic.submitDispute(invalidDispute), badSignature);
-    await assert.rejects(v3.callStatic.submitDispute({ ...invalidDispute, signatures: [valid.signature] }), badSignature);
+    await assert.rejects(v3.callStatic.submitDisputes([invalidDispute]), badSignature);
+    await assert.rejects(v3.callStatic.submitDisputes([{ ...invalidDispute, signatures: [valid.signature] }]), badSignature);
     await assertPaid(immediate, () => v3.proveHeldPayments([valid.entry]));
     assert.equal(await nrv3.intentHashByNullifier(valid.fresh), immediate.hash);
     const replay = await mined(v3.proveHeldPayments([valid.entry]));
