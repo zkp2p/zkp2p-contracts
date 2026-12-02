@@ -25,6 +25,20 @@ import {BlacklistTokenMock} from "../../mocks/BlacklistTokenMock.sol";
 import {PayoutHookTokenMock} from "../../mocks/PayoutHookTokenMock.sol";
 import {ReentrantPayoutRecipientMock} from "../../mocks/ReentrantPayoutRecipientMock.sol";
 
+contract HeldPaymentResultMock {
+    V.PaymentVerificationResultV2 internal result;
+
+    function setResult(V.PaymentVerificationResultV2 calldata _result) external {
+        result = _result;
+    }
+
+    function verifyHeldPayment(V.VerifyPaymentData calldata)
+        external view returns (V.PaymentVerificationResultV2 memory, bytes memory)
+    {
+        return (result, abi.encode(uint256(0)));
+    }
+}
+
 /**
  * @notice Early release on enclave-signed fresh payment proofs, through a real PaymentVerifier with real witness
  * signatures and nullifier binding. Fulfilment is simulated by binding each order's day-0 key, as PaymentVerifier's
@@ -573,6 +587,35 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         }
         assertTrue(_isOpen(ID));
         assertEq(token.balanceOf(RECIPIENT), 0);
+    }
+
+    function test_HeldVerifierMustConfirmSuccessAndTheRequestedIntent() public {
+        _settleDeferred(ID, RECIPIENT);
+        HeldPaymentResultMock verifierMock = new HeldPaymentResultMock();
+        policy.setPaymentVerifier(address(verifierMock));
+        V.VerifyPaymentData[] memory proofs = _batch(_proof(ID, 0));
+        V.PaymentVerificationResultV2 memory result;
+        result.intentHash = ID;
+        result.payment.method = METHOD;
+        result.releaseAmount = GROSS;
+        verifierMock.setResult(result);
+
+        vm.expectRevert(abi.encodeWithSelector(P.HeldPaymentNotVerified.selector, ID));
+        policy.proveHeldPayments(proofs);
+
+        result.success = true;
+        result.intentHash = ID2;
+        verifierMock.setResult(result);
+        vm.expectRevert(abi.encodeWithSelector(P.HeldPaymentNotVerified.selector, ID));
+        policy.proveHeldPayments(proofs);
+
+        result.intentHash = ID;
+        verifierMock.setResult(result);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ProtectionReleased(ID);
+        policy.proveHeldPayments(proofs);
+        assertFalse(_isOpen(ID));
+        assertEq(token.balanceOf(RECIPIENT), NET);
     }
 
     function test_ProofForAnotherMethodReverts() public {

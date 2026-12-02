@@ -385,6 +385,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
 
         (IPaymentVerifierV2.PaymentVerificationResultV2 memory result, bytes memory settlementData) =
             paymentVerifier.verifyHeldPayment(_proof);
+        if (!result.success || result.intentHash != intentHash) revert HeldPaymentNotVerified(intentHash);
         if (result.payment.method != protection.paymentMethod) {
             revert PaymentMethodMismatch(intentHash, protection.paymentMethod, result.payment.method);
         }

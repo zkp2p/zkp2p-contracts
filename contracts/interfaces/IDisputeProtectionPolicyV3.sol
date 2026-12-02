@@ -60,6 +60,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     error InvalidDisputeWindow(uint256 window);
     error ZeroClaim();
     error OwnershipRenunciationDisabled();
+    error HeldPaymentNotVerified(bytes32 intentHash);
     error PaymentMethodMismatch(bytes32 intentHash, bytes32 expected, bytes32 actual);
     error ReleaseNotCovered(bytes32 intentHash, uint256 releaseAmount, uint256 provenAmount);
 
