@@ -155,7 +155,19 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /// @inheritdoc IDisputeProtectionPolicyV3
     function release(bytes32[] calldata _intentHashes) external override nonReentrant {
         for (uint256 i = 0; i < _intentHashes.length; i++) {
-            _release(_intentHashes[i]);
+            bytes32 intentHash = _intentHashes[i];
+            ProtectionRecord storage protection = protections[intentHash];
+            if (protection.depositor == address(0)) {
+                emit ReleaseSkipped(intentHash, SkipReason.STALE);
+                continue;
+            }
+
+            (,, uint64 maturesAt) = stakeVault.locks(intentHash);
+            if (block.timestamp < _dueAt(protection, maturesAt)) {
+                emit ReleaseSkipped(intentHash, SkipReason.NOT_DUE);
+            } else if (!_tryPayOut(intentHash)) {
+                emit PayoutFailed(intentHash);
+            }
         }
     }
 
@@ -346,17 +358,6 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         return releaseAt != 0 && releaseAt < _maturesAt ? releaseAt : _maturesAt;
     }
 
-    function _release(bytes32 _intentHash) internal {
-        ProtectionRecord storage protection = protections[_intentHash];
-        if (protection.depositor == address(0)) revert ProtectionNotFound(_intentHash);
-
-        (,, uint64 maturesAt) = stakeVault.locks(_intentHash);
-        uint64 dueAt = _dueAt(protection, maturesAt);
-        if (block.timestamp < dueAt) revert NotMatured(dueAt, uint64(block.timestamp));
-
-        _closeAndPay(_intentHash, protection.deferredPayout);
-    }
-
     function _closeAndPay(bytes32 _intentHash, bool _deferredPayout) internal {
         delete protections[_intentHash];
         if (_deferredPayout) {
@@ -401,7 +402,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         emit HeldPaymentProven(intentHash, releaseAt);
         if (window == 0) {
             if (_tryPayOut(intentHash)) return;
-            emit EarlyPayoutFailed(intentHash);
+            emit PayoutFailed(intentHash);
         }
         protection.releaseAt = releaseAt;
     }

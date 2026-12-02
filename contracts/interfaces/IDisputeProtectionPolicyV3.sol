@@ -22,8 +22,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         bytes32 holdReason;       // opaque second settlement word; zero means no held payment proof ends the hold
     }
 
-    /// @notice Why `proveHeldPayments`, `submitDisputes` or `backWithStake` skipped an entry. Skipped evidence is not
-    /// verified.
+    /// @notice Why `release`, `proveHeldPayments`, `submitDisputes` or `backWithStake` skipped an entry.
+    /// Skipped evidence is not verified.
     enum SkipReason {
         STALE,                    // no open protection: never opened, already released or disputed in full
         PARTIALLY_DISPUTED,       // a share dispute relocked the remainder until maturity; no proof releases it early and
@@ -31,11 +31,13 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
         MATURED,                  // a share dispute that leaves a remainder at or after maturity, or a proof or backing of
                                   // a hold that is already due
         NOT_DEFERRED,             // a backing of a hold that stake already backs
-        NOT_RELEASABLE            // a proof for a hold settled without a hold reason, which runs to maturity
+        NOT_RELEASABLE,           // a proof for a hold settled without a hold reason, which runs to maturity
+        NOT_DUE                   // a release of a hold that is not yet due
     }
 
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
     event ProtectionReleased(bytes32 indexed intentHash);
+    event ReleaseSkipped(bytes32 indexed intentHash, SkipReason reason);
     event ProtectionWaived(bytes32 indexed intentHash, address indexed depositor);
     event WaiveSkipped(bytes32 indexed intentHash);
     event DisputeResolved(bytes32 indexed intentHash, address indexed stakeOwner, address indexed depositor, uint256 compensatedAmount, bytes32 disputeId);
@@ -47,16 +49,14 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     /// @dev `dueAt` is the hold's due time after the proof: unchanged when the proof's window ends no sooner.
     event HeldPaymentProven(bytes32 indexed intentHash, uint64 dueAt);
     event ProofSkipped(bytes32 indexed intentHash, SkipReason reason);
-    event EarlyPayoutFailed(bytes32 indexed intentHash);
+    /// @dev The vault could not pay and the protection was restored.
+    event PayoutFailed(bytes32 indexed intentHash);
     event PaymentVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
 
     error ZeroAddress();
     error InvalidContract(address dependency);
     error UnauthorizedOrchestrator(address caller);
-    error ProtectionNotFound(bytes32 intentHash);
     error UnauthorizedDepositor(bytes32 intentHash, address caller);
-    /// @dev `maturesAt` is the protection's due time, min(lock maturity, releaseAt).
-    error NotMatured(uint64 maturesAt, uint64 currentTime);
     error InvalidDisputeWindow(uint256 window);
     error ZeroClaim();
     error OwnershipRenunciationDisabled();
@@ -73,11 +73,13 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     function getProtection(bytes32 _intentHash) external view returns (Protection memory);
 
     /**
-     * @notice Releases every listed protection that is due, at min(lock maturity, releaseAt). Stake, a
-     * taker's or a backer's, returns to its owner's free stake; a deferred payout is transferred to its recipient, so
-     * recipients that cannot call the vault still get paid.
-     * @dev Callers size batches for the block gas limit and any per-transaction gas cap.
-     * @param _intentHashes Protected intents to release; the call reverts if any is missing or not yet due.
+     * @notice Releases due protections. Stake returns to its owner's free stake and a deferred payout goes to its
+     * recipient. A hold is due at lock maturity or its earlier proven release time.
+     * @dev Each entry emits exactly one outcome. A payout emits `ProtectionReleased`. A missing protection emits
+     * `ReleaseSkipped(STALE)` and a hold that is not yet due emits `ReleaseSkipped(NOT_DUE)`. A failed payout emits
+     * `PayoutFailed` and leaves the hold due for retry. An entry's state never reverts the batch. A skip is not
+     * evidence. Callers size batches for the block gas limit and any per-transaction gas cap.
+     * @param _intentHashes Protected intents to release.
      */
     function release(bytes32[] calldata _intentHashes) external;
 
@@ -92,8 +94,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * one already due emits `ProofSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of
      * anything. Otherwise an invalid proof, one for another payment method, or one whose capped release amount is
      * below the protection's reverts the whole call. A proof whose window ends no sooner changes nothing but still
-     * emits `HeldPaymentProven` with the unchanged due time. A payout the vault cannot make keeps the releaseAt and
-     * emits `EarlyPayoutFailed` instead of reverting; `release` pays it later. A proof never blocks a dispute.
+     * emits `HeldPaymentProven` with the unchanged due time. A payout the vault cannot make leaves the hold due now and
+     * emits `PayoutFailed`. `release` retries it. A proof never blocks a dispute.
      * Anyone may call it. Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _proofs One fresh payment proof per protected intent; each entry's `data` is ignored.
      */

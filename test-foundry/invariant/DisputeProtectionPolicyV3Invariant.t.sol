@@ -208,11 +208,8 @@ contract DisputeProtectionPolicyV3Handler is Test {
             if (block.timestamp < dueAt) vm.warp(dueAt);
         }
         uint256 ownerBefore = _ownerValue(owner);
-        try policy.release(_ids(intentHash)) {
-            _recordPayout(intentHash, owner, ownerBefore, maturesAt);
-        } catch (bytes memory reason) {
-            _expect(reason, P.ProtectionNotFound.selector, P.NotMatured.selector, P.NotMatured.selector);
-        }
+        policy.release(_ids(intentHash));
+        _recordPayout(intentHash, owner, ownerBefore, maturesAt);
     }
 
     function waive(uint256 index) external {
@@ -255,12 +252,7 @@ contract DisputeProtectionPolicyV3Handler is Test {
             delivered[intentHash] += amount;
             originalLock[intentHash] += newAmount;
         } catch (bytes memory reason) {
-            _expect(
-                reason,
-                IStakeVaultV2.InsufficientFreeStake.selector,
-                IStakeVaultV2.InsufficientFreeStake.selector,
-                IStakeVaultV2.InsufficientFreeStake.selector
-            );
+            if (bytes4(reason) != IStakeVaultV2.InsufficientFreeStake.selector) revert UnexpectedRevert(reason);
         }
     }
 
@@ -371,11 +363,6 @@ contract DisputeProtectionPolicyV3Handler is Test {
             intentHash, MAX_AMOUNT, keccak256(data), new bytes[](0), data, ""
         );
         return V.VerifyPaymentData(intentHash, abi.encode(attestation), "");
-    }
-
-    function _expect(bytes memory reason, bytes4 first, bytes4 second, bytes4 third) internal pure {
-        bytes4 selector = bytes4(reason);
-        if (selector != first && selector != second && selector != third) revert UnexpectedRevert(reason);
     }
 
     function _addOwner(address owner) internal {

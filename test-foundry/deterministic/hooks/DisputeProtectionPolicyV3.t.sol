@@ -45,7 +45,9 @@ contract DisputeProtectionPolicyV3Test is Test {
         policy.submitDisputes(_one(attestation));
     }
 
+    event PayoutFailed(bytes32 indexed intentHash);
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
+    event ReleaseSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event ProtectionReleased(bytes32 indexed intentHash);
     event ProtectionWaived(bytes32 indexed intentHash, address indexed depositor);
     event WaiveSkipped(bytes32 indexed intentHash);
@@ -192,6 +194,11 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(token.balanceOf(address(vault)), vault.totalAccounted());
         assertEq(token.balanceOf(address(policy)), 0);
         assertEq(vault.claimable(address(policy)), 0);
+    }
+
+    function _expectReleaseSkip(bytes32 id, P.SkipReason reason) internal {
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ReleaseSkipped(id, reason);
     }
 
     function _ids(bytes32 id) internal pure returns (bytes32[] memory ids) {
@@ -458,7 +465,8 @@ contract DisputeProtectionPolicyV3Test is Test {
         ids[1] = ID2;
 
         vm.warp(MATURES_AT - 1);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT, MATURES_AT - 1));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
+        _expectReleaseSkip(ID2, P.SkipReason.NOT_DUE);
         policy.release(ids);
 
         vm.warp(MATURES_AT);
@@ -927,7 +935,7 @@ contract DisputeProtectionPolicyV3Test is Test {
     /* ============ Recipients that cannot receive ============ */
 
     /// @dev A dispute never transfers to the recipient, so a blacklisted recipient cannot block the maker's share or
-    /// a later full dispute. Releasing to it still reverts, as on V2.
+    /// a later full dispute, even after a failed release.
     function test_ShareDisputeSucceedsForBlacklistedRecipient() public {
         BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
         _deploy(blacklistToken);
@@ -941,7 +949,8 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(blacklistToken.balanceOf(DEPOSITOR), DEFERRED_SHARE);
 
         vm.warp(MATURES_AT);
-        vm.expectRevert(bytes(BLACKLISTED));
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit PayoutFailed(ID);
         policy.release(_ids(ID));
 
         _submit(_dispute(ID, 1, USD, REVERSAL_ID));
@@ -1250,7 +1259,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         _stake(BACKER, GROSS);
         vm.warp(MATURES_AT - 1);
         _back(BACKER, ID);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT, MATURES_AT - 1));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
         policy.release(_ids(ID));
 
         vm.warp(MATURES_AT);
@@ -1480,15 +1489,15 @@ contract DisputeProtectionPolicyV3Test is Test {
 
     /* ============ Release ============ */
 
-    function test_ReleaseBeforeMaturityReverts() public {
+    function test_ReleaseBeforeMaturityIsSkipped() public {
         _settleDeferred(ID, RECIPIENT);
         vm.warp(MATURES_AT - 1);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT, MATURES_AT - 1));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
         policy.release(_ids(ID));
     }
 
-    function test_ReleaseUnknownIntentReverts() public {
-        vm.expectRevert(abi.encodeWithSelector(P.ProtectionNotFound.selector, ID));
+    function test_ReleaseUnknownIntentIsSkipped() public {
+        _expectReleaseSkip(ID, P.SkipReason.STALE);
         policy.release(_ids(ID));
     }
 
@@ -1517,25 +1526,56 @@ contract DisputeProtectionPolicyV3Test is Test {
         _assertOpen(ID, false);
     }
 
-    function test_BatchReleaseIsAtomic() public {
+    function test_BatchReleaseSkipsStaleAndNotDueHoldsAndPaysTheDueHold() public {
+        bytes32 stale = keccak256("stale");
         _settleStaked(ID);
         vm.warp(START + 1);
         _settleDeferred(ID2, RECIPIENT);
         vm.warp(MATURES_AT);
+        bytes32[] memory ids = new bytes32[](3);
+        ids[0] = stale;
+        ids[1] = ID2;
+        ids[2] = ID;
+
+        _expectReleaseSkip(stale, P.SkipReason.STALE);
+        _expectReleaseSkip(ID2, P.SkipReason.NOT_DUE);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ProtectionReleased(ID);
+        policy.release(ids);
+
+        _assertOpen(ID, false);
+        assertEq(vault.freeStake(TAKER), GROSS);
+        _assertOpen(ID2, true);
+        _assertLock(ID2, RECIPIENT, NET, MATURES_AT + 1);
+        assertEq(token.balanceOf(RECIPIENT), 0);
+
+        vm.warp(MATURES_AT + 1);
+        policy.release(_ids(ID2));
+        _assertOpen(ID2, false);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+    }
+
+    function test_ReleaseBatchPaysRemainingHoldAfterFirstWasReleased() public {
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, BACKER);
+        vm.warp(MATURES_AT);
+        vm.prank(STRANGER);
+        policy.release(_ids(ID));
+        assertEq(token.balanceOf(RECIPIENT), NET);
+
         bytes32[] memory ids = new bytes32[](2);
         ids[0] = ID;
         ids[1] = ID2;
-
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT + 1, MATURES_AT));
+        _expectReleaseSkip(ID, P.SkipReason.STALE);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ProtectionReleased(ID2);
         policy.release(ids);
-        _assertOpen(ID, true);
 
-        vm.warp(MATURES_AT + 1);
-        policy.release(ids);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertEq(token.balanceOf(BACKER), NET);
         _assertOpen(ID, false);
         _assertOpen(ID2, false);
-        assertEq(vault.freeStake(TAKER), GROSS);
-        assertEq(token.balanceOf(RECIPIENT), NET);
+        _assertNothingStranded();
     }
 
     /* ============ Governance and views ============ */

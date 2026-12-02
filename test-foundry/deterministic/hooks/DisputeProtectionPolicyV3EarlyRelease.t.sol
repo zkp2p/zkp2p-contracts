@@ -46,6 +46,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         policy.submitDisputes(_one(attestation));
     }
 
+    event ReleaseSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event ProtectionReleased(bytes32 indexed intentHash);
     event DisputeResolved(
         bytes32 indexed intentHash,
@@ -57,7 +58,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     event HeldPaymentProven(bytes32 indexed intentHash, uint64 dueAt);
     event ProofSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event DisputeSkipped(bytes32 indexed intentHash, P.SkipReason reason);
-    event EarlyPayoutFailed(bytes32 indexed intentHash);
+    event PayoutFailed(bytes32 indexed intentHash);
     event BackingSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event PaymentVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
@@ -285,6 +286,11 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         dispute.signatures = _sign(ENCLAVE_KEY, disputeVerifier.hashDisputeAttestation(dispute));
     }
 
+    function _expectReleaseSkip(bytes32 id, P.SkipReason reason) internal {
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ReleaseSkipped(id, reason);
+    }
+
     function _ids(bytes32 id) internal pure returns (bytes32[] memory ids) {
         ids = new bytes32[](1);
         ids[0] = id;
@@ -348,7 +354,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(token.balanceOf(RECIPIENT), 0);
 
         vm.warp(START + 2 days - 1);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, START + 2 days, START + 2 days - 1));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
         policy.release(_ids(ID));
         vm.warp(START + 2 days);
         policy.release(_ids(ID));
@@ -475,7 +481,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(abi.decode(logs[0].data, (uint8)), uint8(P.SkipReason.PARTIALLY_DISPUTED));
 
         vm.warp(START + 2 days);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT, START + 2 days));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
         policy.release(_ids(ID));
         vm.warp(MATURES_AT);
         policy.release(_ids(ID));
@@ -631,8 +637,8 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(token.balanceOf(RECIPIENT), NET);
     }
 
-    /// @dev One recipient the vault cannot pay never sinks a keeper's batch. Its release time is kept and
-    /// `EarlyPayoutFailed` emitted; `release` still reverts for it, as on V2, and a full dispute still works.
+    /// @dev One recipient the vault cannot pay never sinks a keeper's batch. Its proof makes the hold due and
+    /// the maker can still dispute it after a failed release.
     function test_DueProofWithFailingPayoutDoesNotSinkTheBatch() public {
         BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
         _deploy(blacklistToken);
@@ -647,7 +653,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         vm.expectEmit(true, false, false, true, address(policy));
         emit HeldPaymentProven(ID, START);
         vm.expectEmit(true, false, false, true, address(policy));
-        emit EarlyPayoutFailed(ID);
+        emit PayoutFailed(ID);
         vm.expectEmit(true, false, false, true, address(policy));
         emit HeldPaymentProven(ID2, START);
         vm.expectEmit(true, false, false, true, address(policy));
@@ -663,7 +669,8 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(blacklistToken.balanceOf(RECIPIENT), NET);
         assertEq(_releaseAt(ID3), START + 1 days);
 
-        vm.expectRevert(bytes("Blacklistable: account is blacklisted"));
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit PayoutFailed(ID);
         policy.release(_ids(ID));
         vm.expectEmit(true, false, false, true, address(policy));
         emit ProofSkipped(ID, P.SkipReason.MATURED);
@@ -675,13 +682,53 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         _assertNothingStranded();
     }
 
+    function test_ReleaseRetriesBlockedPayoutAndPaysOtherDueHolds() public {
+        BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
+        _deploy(blacklistToken);
+        address blocked = address(0xB10C);
+        _settleDeferred(ID, blocked);
+        _settleDeferred(ID2, RECIPIENT);
+        policy.proveHeldPayments(_batch(_proof(ID, 1 days)));
+        P.Protection memory beforeRelease = policy.getProtection(ID);
+        assertEq(beforeRelease.releaseAt, START + 1 days);
+        blacklistToken.setBlacklisted(blocked, true);
+        vm.warp(MATURES_AT);
+
+        bytes32[] memory ids = new bytes32[](2);
+        ids[0] = ID;
+        ids[1] = ID2;
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit PayoutFailed(ID);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ProtectionReleased(ID2);
+        policy.release(ids);
+
+        assertEq(abi.encode(policy.getProtection(ID)), abi.encode(beforeRelease));
+        (address owner, uint256 amount, uint64 maturesAt) = vault.locks(ID);
+        assertEq(owner, blocked);
+        assertEq(amount, NET);
+        assertEq(maturesAt, MATURES_AT);
+        assertEq(token.balanceOf(blocked), 0);
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertFalse(_isOpen(ID2));
+
+        blacklistToken.setBlacklisted(blocked, false);
+        vm.expectEmit(true, false, false, true, address(policy));
+        emit ProtectionReleased(ID);
+        policy.release(_ids(ID));
+
+        assertFalse(_isOpen(ID));
+        assertEq(token.balanceOf(blocked), NET);
+        _assertNothingStranded();
+    }
+
     /// @dev A failed stake unlock (the policy lost its vault controller role) is likewise kept, not fatal.
     function test_DueProofWithFailingStakeUnlockKeepsTheProtection() public {
         _settleStaked(ID);
         vault.setController(address(policy), false);
 
         vm.expectEmit(true, false, false, true, address(policy));
-        emit EarlyPayoutFailed(ID);
+        emit PayoutFailed(ID);
         policy.proveHeldPayments(_batch(_proof(ID, 0)));
         assertEq(_releaseAt(ID), START);
         assertEq(vault.lockedStake(TAKER), GROSS);
@@ -711,7 +758,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(_releaseAt(ID), releaseAt);
 
         vm.warp(releaseAt - 1);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, releaseAt, releaseAt - 1));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
         policy.release(_ids(ID));
         vm.warp(releaseAt);
         policy.release(_ids(ID));
@@ -767,7 +814,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertTrue(policy.getProtection(ID).partiallyDisputed);
 
         vm.warp(START + 3 days);
-        vm.expectRevert(abi.encodeWithSelector(P.NotMatured.selector, MATURES_AT, START + 3 days));
+        _expectReleaseSkip(ID, P.SkipReason.NOT_DUE);
         policy.release(_ids(ID));
         vm.warp(MATURES_AT);
         policy.release(_ids(ID));
