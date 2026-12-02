@@ -505,7 +505,17 @@ async function rehearseHolds(ctx) {
     const sooner = await mined(v3.proveHeldPayments([(await heldProof(scheduled, 3600)).entry]));
     const future = (await provider.getBlock(sooner.blockNumber)).timestamp + 3600;
     assert.ok((await v3.getProtection(scheduled.hash)).releaseAt.eq(future));
-    await assert.rejects(v3.callStatic.release([scheduled.hash]), /NotMatured/);
+    const payoutState = async () => Promise.all([
+      token.balanceOf(scheduled.recipient), token.balanceOf(vault.address), claim(),
+      vault.locks(scheduled.hash), vault.lockController(scheduled.hash), v3.getProtection(scheduled.hash),
+    ]);
+    const beforeRelease = await payoutState();
+    const skipped = await mined(v3.release([scheduled.hash, immediate.hash]));
+    // The scheduled hold is NOT_DUE (5). The immediate payout already closed its hold, so it is STALE (0).
+    assert.deepEqual(skipped.events.filter((e) => e.event === "ReleaseSkipped").map((e) => [e.args.intentHash, e.args.reason]),
+      [[scheduled.hash, 5], [immediate.hash, 0]]);
+    assert.deepEqual(await payoutState(), beforeRelease);
+    await assertClosed(v3, immediate.hash);
     await travel(future);
     await assertPaid(scheduled, () => v3.release([scheduled.hash]));
     assert.ok(scheduled.lock.maturesAt.gt(await clock()));
