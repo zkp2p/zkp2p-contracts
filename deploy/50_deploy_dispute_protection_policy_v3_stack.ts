@@ -153,9 +153,7 @@ export function createDppv3StackLane(): DeployFunction {
     await fillPaymentVerifier(hre, contracts.PaymentVerifier, upv5, snapshot.upv5Methods, recordedPaymentMethods(records), deployer,
       pins.governance);
     if (!sameAddress(deployer, pins.governance)) {
-      for (const name of [Dppv3DeploymentName.EnclaveAttestationVerifier, Dppv3DeploymentName.PaymentVerifier]) {
-        await handOver(hre, contracts[name], name, deployer, pins.governance);
-      }
+      await handOver(hre, contracts.PaymentVerifier, Dppv3DeploymentName.PaymentVerifier, deployer, pins.governance);
     }
     const result = await verifyDppv3(provider, pins, records, artifacts, Dppv3Phase.Untouched, await provider.getBlockNumber());
     requireDppv3Checks(result.checks);

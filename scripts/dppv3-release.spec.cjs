@@ -16,7 +16,7 @@ const { assertNoOpenDppv3Protections, hashDppv3Batch, parseDppv3Cli } = require(
 const ROOT = resolve(__dirname, "..");
 const ZERO = constants.AddressZero;
 const addr = (i) => utils.getAddress(utils.hexZeroPad(utils.hexlify(i), 20));
-const addresses = mapDppv3Names((name) => addr(DPPV3_NAMES.indexOf(name) + 1));
+const addresses = mapDppv3Names((name) => addr(DPPV3_NAMES.indexOf(name) + 2));
 const v3 = addresses.DisputeProtectionPolicyV3, paymentVerifier = addresses.PaymentVerifier;
 const pins = dppv3ReleasePins("base_staging");
 const block = pins.controllerCheckpointBlock + 10;
@@ -44,9 +44,9 @@ test("lane 50 pins match both networks' records and exact release inputs", () =>
       ["0x3CC27551f5722b88CbB8f84a17b05b751039F3c3"],"0x66649F896521b0fb487fE2077b4FBDA283d7f19a"],
   })) {
     assertPinnedRecords(resolve(ROOT, "deployments"), network);
-    const { chainId, pinnedBlock, controllerCheckpointBlock, deployer: sender, stakeToken, attestationThreshold, ...p } = dppv3ReleasePins(network);
-    assert.deepEqual([chainId,pinnedBlock,controllerCheckpointBlock,sender,stakeToken,attestationThreshold],
-      [8453,64431078,64431078,deployer,"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",1]);
+    const { chainId, pinnedBlock, controllerCheckpointBlock, deployer: sender, stakeToken, ...p } = dppv3ReleasePins(network);
+    assert.deepEqual([chainId,pinnedBlock,controllerCheckpointBlock,sender,stakeToken],
+      [8453,64431078,64431078,deployer,"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"]);
     assert.deepEqual([p.governance,p.orchestratorV4,p.stakeVaultV2,p.stakeVaultV2DeploymentBlock,p.disputeProtectionPolicyV2,
       p.disputeVerifierV2,p.nullifierRegistryV3,p.unifiedPaymentVerifierV5,p.disputeNullifierRegistry,p.orchestratorRegistry,
       p.multiAttestationVerifier,p.retainedDisputeWriters,p.retainedControllers,p.enclaveSigner], expected);
@@ -133,13 +133,13 @@ function stack() {
     pendingOwners: { DisputeVerifierV2ForDppV3: ZERO, DisputeProtectionPolicyV3: ZERO },
     policy: { stakeVault: pins.stakeVaultV2, disputeNullifierRegistry: pins.disputeNullifierRegistry,
       orchestratorRegistry: pins.orchestratorRegistry, disputeVerifier: addresses.DisputeVerifierV2ForDppV3, paymentVerifier: addresses.PaymentVerifier },
-    dispute: { nullifierRegistry: pins.nullifierRegistryV3, attestationVerifier: addresses.EnclaveAttestationVerifier,
+    dispute: { nullifierRegistry: pins.nullifierRegistryV3, attestationVerifier: pins.multiAttestationVerifier,
       domain: { name: "ZKP2P DisputeVerifier", version: "1", chainId: 8453, verifyingContract: addresses.DisputeVerifierV2ForDppV3 } },
     payment: { nullifierRegistry: pins.nullifierRegistryV3, orchestratorRegistry: pins.orchestratorRegistry,
-      attestationVerifier: pins.multiAttestationVerifier, heldAttestationVerifier: addresses.EnclaveAttestationVerifier, methods: [...upv5Methods],
+      attestationVerifier: pins.multiAttestationVerifier, heldAttestationVerifier: pins.multiAttestationVerifier, methods: [...upv5Methods],
       domainSeparator: utils._TypedDataEncoder.hashDomain({ name: "UnifiedPaymentVerifier", version: "1", chainId: 8453,
         verifyingContract: addresses.PaymentVerifier }) },
-    witnesses: [pins.enclaveSigner], threshold: 1 } };
+  } };
 }
 
 test("every stack check rejects a single corrupted observation", () => {
@@ -175,9 +175,6 @@ test("every stack check rejects a single corrupted observation", () => {
   for (const field of ["nullifierRegistry", "orchestratorRegistry", "attestationVerifier", "heldAttestationVerifier"]) {
     flip("PaymentVerifier " + field, (s) => { s.bindings.payment[field] = addr(99); });
   }
-  const distinct = "PaymentVerifier distinct attestation verifiers";
-  flip(["PaymentVerifier attestationVerifier", distinct], (s) => { s.bindings.payment.attestationVerifier = addresses.EnclaveAttestationVerifier; });
-  flip(["PaymentVerifier heldAttestationVerifier", distinct], (s) => { s.bindings.payment.heldAttestationVerifier = pins.multiAttestationVerifier; });
   const recordedMethods = "PaymentVerifier recorded payment methods", upv5MethodsHeld = "PaymentVerifier has UPV5's payment methods";
   flip([recordedMethods, upv5MethodsHeld], (s) => s.bindings.payment.methods.pop());
   flip([recordedMethods, upv5MethodsHeld], (s) => { s.bindings.payment.methods = []; });
@@ -193,10 +190,6 @@ test("every stack check rejects a single corrupted observation", () => {
   expectFailures(run(reordered, records), []);
   const severities = Object.fromEntries(run(good, records).map((c) => [c.name, c.severity]));
   assert.deepEqual(Object.entries(severities).filter(([, severity]) => severity !== "required"), [[upv5MethodsHeld, "warning"]]);
-  for (const witnesses of [[addr(99)], [pins.enclaveSigner, addr(99)]]) {
-    flip("EnclaveAttestationVerifier witnesses", (s) => { s.bindings.witnesses = witnesses; });
-  }
-  flip("EnclaveAttestationVerifier threshold", (s) => { s.bindings.threshold = 2; });
   assert.deepEqual(tested, new Set(run(good, records).map((c) => c.name)));
   const name = "DisputeProtectionPolicyV3";
   const { start } = Object.values(artifacts[name].immutableReferences).flat()[0];
@@ -390,9 +383,9 @@ test("warnings print as WARN and never block; rollbacks relax only method and at
       new RegExp("FAIL PaymentVerifier " + field));
   }
   const other = structuredClone(s);
-  other.bindings.threshold = 2;
+  other.bindings.dispute.attestationVerifier = addr(98);
   assert.throws(() => requireDppv3Checks(relaxForRollback(evaluateDppv3Stack(other, pins, records, artifacts))),
-    /FAIL EnclaveAttestationVerifier threshold/);
+    /FAIL DisputeVerifierV2ForDppV3 attestationVerifier/);
 });
 
 test("CLI rejects invalid commands, phases, batches, options, arity and noninteger values", () => {
@@ -437,15 +430,15 @@ test("Safe builds preserve the first timestamp until explicitly overridden", asy
 
 test("plan with records prints passing and failing checks before refusing the next step", async (t) => {
   const snapshot = stack();
-  snapshot.bindings.threshold = 2;
+  snapshot.bindings.dispute.attestationVerifier = addr(98);
   const verification = require("../deployments/dppv3Verification.ts");
   t.mock.method(verification, "readDppv3Snapshot", async () => snapshot);
   t.mock.method(require("../deployments/dppv3Release.ts"), "readDppv3Records", () => records);
   const lines = [];
   t.mock.method(console, "log", (line) => lines.push(line));
   await assert.rejects(require("./dppv3.ts").runDppv3(parseDppv3Cli(["base_staging", "plan", "--block", String(block)]),
-    { getNetwork: async () => ({ chainId: 8453 }), getCode: async () => "0x" }), /FAIL EnclaveAttestationVerifier threshold/);
+    { getNetwork: async () => ({ chainId: 8453 }), getCode: async () => "0x" }), /FAIL DisputeVerifierV2ForDppV3 attestationVerifier/);
   assert.match(lines.join("\n"), /^PASS OrchestratorV4 owner:/m);
-  assert.match(lines.join("\n"), /^FAIL EnclaveAttestationVerifier threshold:/m);
+  assert.match(lines.join("\n"), /^FAIL DisputeVerifierV2ForDppV3 attestationVerifier:/m);
   assert.doesNotMatch(lines.join("\n"), /^mount:/m);
 });

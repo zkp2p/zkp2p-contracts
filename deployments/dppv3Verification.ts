@@ -248,7 +248,7 @@ const TWO_STEP_OWNED = [Dppv3DeploymentName.DisputeVerifierV2ForDppV3, Dppv3Depl
 interface StackBindings {
   owners: Record<Dppv3DeploymentName, string>;
   pendingOwners: Record<typeof TWO_STEP_OWNED[number], string>;
-  policy: PolicyBindings; dispute: DisputeVerifierBindings; payment: PaymentVerifierBindings; witnesses: string[]; threshold: number;
+  policy: PolicyBindings; dispute: DisputeVerifierBindings; payment: PaymentVerifierBindings;
 }
 export interface Dppv3Snapshot extends Dppv3Predecessors {
   evidence: Record<Dppv3DeploymentName, DeploymentEvidence>;
@@ -278,11 +278,11 @@ export async function readDppv3Snapshot(provider: providers.Provider, pins: Dppv
   const contracts = mapDppv3Names((name) => new Contract(records[name].address, artifacts[name].abi, provider));
   const options = { blockTag: block };
   const v3 = contracts.DisputeProtectionPolicyV3;
-  const dv = contracts.DisputeVerifierV2ForDppV3, pv = contracts.PaymentVerifier, mav = contracts.EnclaveAttestationVerifier;
+  const dv = contracts.DisputeVerifierV2ForDppV3, pv = contracts.PaymentVerifier;
   const [, name, version, chainId, verifyingContract] = await dv.eip712Domain(options);
   return { ...predecessors, evidence, bindings: {
-    owners: { EnclaveAttestationVerifier: await mav.owner(options), DisputeVerifierV2ForDppV3: await dv.owner(options),
-      PaymentVerifier: await pv.owner(options), DisputeProtectionPolicyV3: await v3.owner(options) },
+    owners: { DisputeVerifierV2ForDppV3: await dv.owner(options), PaymentVerifier: await pv.owner(options),
+      DisputeProtectionPolicyV3: await v3.owner(options) },
     pendingOwners: { DisputeVerifierV2ForDppV3: await dv.pendingOwner(options), DisputeProtectionPolicyV3: await v3.pendingOwner(options) },
     policy: { stakeVault: await v3.stakeVault(options), disputeNullifierRegistry: await v3.disputeNullifierRegistry(options),
       orchestratorRegistry: await v3.orchestratorRegistry(options), disputeVerifier: await v3.disputeVerifier(options),
@@ -292,7 +292,6 @@ export async function readDppv3Snapshot(provider: providers.Provider, pins: Dppv
     payment: { nullifierRegistry: await pv.nullifierRegistry(options), orchestratorRegistry: await pv.orchestratorRegistry(options),
       attestationVerifier: await pv.attestationVerifier(options), heldAttestationVerifier: await pv.heldAttestationVerifier(options),
       methods: await pv.getPaymentMethods(options), domainSeparator: await pv.DOMAIN_SEPARATOR(options) },
-    witnesses: await mav.witnesses(options), threshold: Number(await mav.requiredSignatures(options)),
   } };
 }
 
@@ -336,16 +335,14 @@ export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePi
     addressCheck("V3 disputeVerifier", b.policy.disputeVerifier, addresses.DisputeVerifierV2ForDppV3),
     addressCheck("V3 paymentVerifier", b.policy.paymentVerifier, addresses.PaymentVerifier),
     addressCheck("DisputeVerifierV2ForDppV3 nullifierRegistry", dispute.nullifierRegistry, pins.nullifierRegistryV3),
-    addressCheck("DisputeVerifierV2ForDppV3 attestationVerifier", dispute.attestationVerifier, addresses.EnclaveAttestationVerifier),
+    addressCheck("DisputeVerifierV2ForDppV3 attestationVerifier", dispute.attestationVerifier, pins.multiAttestationVerifier),
     check("DisputeVerifierV2ForDppV3 EIP-712 domain", dispute.domain.name === "ZKP2P DisputeVerifier" && dispute.domain.version === "1" &&
       dispute.domain.chainId === pins.chainId && sameAddress(dispute.domain.verifyingContract, addresses.DisputeVerifierV2ForDppV3),
     JSON.stringify(dispute.domain)),
     addressCheck("PaymentVerifier nullifierRegistry", payment.nullifierRegistry, pins.nullifierRegistryV3),
     addressCheck("PaymentVerifier orchestratorRegistry", payment.orchestratorRegistry, pins.orchestratorRegistry),
     addressCheck(Dppv3AttestationPinCheck.PaymentVerifier, payment.attestationVerifier, pins.multiAttestationVerifier),
-    addressCheck("PaymentVerifier heldAttestationVerifier", payment.heldAttestationVerifier, addresses.EnclaveAttestationVerifier),
-    check("PaymentVerifier distinct attestation verifiers", !sameAddress(payment.attestationVerifier, payment.heldAttestationVerifier),
-      `${payment.attestationVerifier}, ${payment.heldAttestationVerifier}`),
+    addressCheck("PaymentVerifier heldAttestationVerifier", payment.heldAttestationVerifier, pins.multiAttestationVerifier),
     check(Dppv3MethodCheck.Recorded, lostMethods.length === 0, lostMethods.length === 0
       ? `holds all ${recordedPaymentMethods(records).length} methods lane 50 recorded` : `lacks recorded [${lostMethods.join(", ")}]`),
     check(Dppv3MethodCheck.Upv5, newMethods.length === 0, newMethods.length === 0 ? "holds every UPV5 method"
@@ -353,9 +350,7 @@ export function evaluateDppv3Stack(snapshot: Dppv3Snapshot, pins: Dppv3ReleasePi
     check("PaymentVerifier EIP-712 domain", lower(payment.domainSeparator) === paymentDomain, `${payment.domainSeparator} (expected ${paymentDomain})`),
   );
   const verifiers = [snapshot.v2DisputeVerifier, b.policy.disputeVerifier, b.policy.paymentVerifier];
-  checks.push(check("Distinct live verifiers", new Set(verifiers.map(lower)).size === 3, verifiers.join(", ")),
-    addressesCheck("EnclaveAttestationVerifier witnesses", b.witnesses, [pins.enclaveSigner]),
-    check("EnclaveAttestationVerifier threshold", b.threshold === 1, String(b.threshold)));
+  checks.push(check("Distinct live verifiers", new Set(verifiers.map(lower)).size === 3, verifiers.join(", ")));
   return checks;
 }
 

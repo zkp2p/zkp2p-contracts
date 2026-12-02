@@ -6,7 +6,6 @@ import { lower, nonzeroAddress, sameAddress } from "./upv5Cutover";
 
 export enum Dppv3Network { Base = "base", BaseStaging = "base_staging" }
 export enum Dppv3DeploymentName {
-  EnclaveAttestationVerifier = "EnclaveAttestationVerifier",
   DisputeVerifierV2ForDppV3 = "DisputeVerifierV2ForDppV3",
   PaymentVerifier = "PaymentVerifier",
   DisputeProtectionPolicyV3 = "DisputeProtectionPolicyV3",
@@ -37,7 +36,7 @@ export interface Dppv3ReleasePins {
   deployer: string; governance: string; orchestratorV4: string; stakeVaultV2: string; disputeProtectionPolicyV2: string;
   disputeVerifierV2: string; nullifierRegistryV3: string; unifiedPaymentVerifierV5: string; disputeNullifierRegistry: string;
   orchestratorRegistry: string; multiAttestationVerifier: string; stakeToken: string; enclaveSigner: string;
-  retainedDisputeWriters: readonly string[]; retainedControllers: readonly string[]; attestationThreshold: number;
+  retainedDisputeWriters: readonly string[]; retainedControllers: readonly string[];
 }
 
 export function dppv3ReleasePins(network: Dppv3Network): Dppv3ReleasePins {
@@ -45,7 +44,6 @@ export function dppv3ReleasePins(network: Dppv3Network): Dppv3ReleasePins {
 }
 
 export const DPPV3_ARTIFACTS = {
-  EnclaveAttestationVerifier: { source: "contracts/unifiedVerifier/MultiAttestationVerifier.sol", contract: "MultiAttestationVerifier" },
   DisputeVerifierV2ForDppV3: { source: "contracts/unifiedVerifier/DisputeVerifierV2.sol", contract: "DisputeVerifierV2" },
   PaymentVerifier: { source: "contracts/unifiedVerifier/PaymentVerifier.sol", contract: "PaymentVerifier" },
   DisputeProtectionPolicyV3: { source: "contracts/hooks/DisputeProtectionPolicyV3.sol", contract: "DisputeProtectionPolicyV3" },
@@ -55,7 +53,7 @@ export const DPPV3_NAMES = Object.values(Dppv3DeploymentName);
 export function mapDppv3Names<T>(fn: (name: Dppv3DeploymentName) => T): Record<Dppv3DeploymentName, T> {
   const names = Dppv3DeploymentName;
   return {
-    EnclaveAttestationVerifier: fn(names.EnclaveAttestationVerifier), DisputeVerifierV2ForDppV3: fn(names.DisputeVerifierV2ForDppV3),
+    DisputeVerifierV2ForDppV3: fn(names.DisputeVerifierV2ForDppV3),
     PaymentVerifier: fn(names.PaymentVerifier), DisputeProtectionPolicyV3: fn(names.DisputeProtectionPolicyV3),
   };
 }
@@ -167,11 +165,11 @@ export function expectedDppv3Args(name: Dppv3DeploymentName, pins: Dppv3ReleaseP
     return address;
   };
   switch (name) {
-    case Dppv3DeploymentName.EnclaveAttestationVerifier: return [[pins.enclaveSigner], pins.attestationThreshold];
     case Dppv3DeploymentName.DisputeVerifierV2ForDppV3:
-      return [pins.governance, pins.nullifierRegistryV3, dependency(Dppv3DeploymentName.EnclaveAttestationVerifier)];
+      return [pins.governance, pins.nullifierRegistryV3, pins.multiAttestationVerifier];
+    // Fulfilment and held proofs share the live MultiAttestationVerifier (Kartik, 2026-12-02).
     case Dppv3DeploymentName.PaymentVerifier: return [pins.orchestratorRegistry, pins.nullifierRegistryV3, pins.multiAttestationVerifier,
-      dependency(Dppv3DeploymentName.EnclaveAttestationVerifier)];
+      pins.multiAttestationVerifier];
     case Dppv3DeploymentName.DisputeProtectionPolicyV3: return [pins.governance, pins.stakeVaultV2,
       dependency(Dppv3DeploymentName.DisputeVerifierV2ForDppV3), dependency(Dppv3DeploymentName.PaymentVerifier),
       pins.disputeNullifierRegistry, pins.orchestratorRegistry];

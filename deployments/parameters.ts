@@ -263,7 +263,8 @@ export const UPV5_BASE_STAGING_RELEASE = {
 } as const;
 
 /** Lane 50 was read at Base block 64431078. Before each deploy, re-confirm enclaveSigner against
- * expectedSigner at the environment's attestation-service /attestation endpoint. */
+ * expectedSigner at the environment's attestation-service /attestation endpoint: the live
+ * MultiAttestationVerifier, which V3's dispute and payment verifiers use, must list it. */
 export const DPPV3_BASE_RELEASE = {
   chainId: 8453,
   pinnedBlock: 64431078,
@@ -284,7 +285,6 @@ export const DPPV3_BASE_RELEASE = {
   retainedDisputeWriters: ["0xbF4B769dB70DBEc89b6b2c44988304a7aD2de4Fc"],
   retainedControllers: [],
   enclaveSigner: "0xE078D93bFdd87A8c5C5cCA5905DCbA0Dd7A1F0BD",
-  attestationThreshold: 1,
 } as const;
 
 export const DPPV3_BASE_STAGING_RELEASE = {
@@ -311,7 +311,6 @@ export const DPPV3_BASE_STAGING_RELEASE = {
   /** The staging bonded-release arbitrator, authorised at block 53472830. */
   retainedControllers: ["0x3CC27551f5722b88CbB8f84a17b05b751039F3c3"],
   enclaveSigner: "0x66649F896521b0fb487fE2077b4FBDA283d7f19a",
-  attestationThreshold: 1,
 } as const;
 
 // Base staging can carry a reviewed payment-method candidate before the

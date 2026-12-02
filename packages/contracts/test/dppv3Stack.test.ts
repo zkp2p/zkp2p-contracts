@@ -16,7 +16,6 @@ const verifier = fs.readFileSync(path.resolve(__dirname, "../scripts/verify-rele
 // Reuse recorded addresses as fixtures for networks at different deployment stages.
 function stackFixture({ contracts }: typeof base | typeof baseStaging) {
   return {
-    EnclaveAttestationVerifier: contracts.MultiAttestationVerifier,
     DisputeVerifierV2ForDppV3: contracts.DisputeVerifierV2,
     PaymentVerifier: contracts.UnifiedPaymentVerifierV5,
     DisputeProtectionPolicyV3: contracts.DisputeProtectionPolicyV2,
