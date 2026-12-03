@@ -8,6 +8,9 @@ import {IStakeVaultV2} from "./IStakeVaultV2.sol";
 
 /// @notice Selects dispute collateral, settles share disputes and ends holds early on fresh payment proofs.
 /// Zero windows and non-stake tokens pay now without a record or event.
+/// @dev Each batch entry ends in exactly one outcome event for the requested operation. State-based skips are
+/// unverified and provide no evidence. If an eligible entry reverts, including for invalid evidence, a failed vault
+/// payout or insufficient stake, the whole batch rolls back. Size batches for the block gas limit.
 interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     /// @dev View of a protection. The first three fields keep DisputeProtectionPolicyV2's positions, so positional
     /// readers of V2's tuple stay correct. The StakeVaultV2 lock with id intentHash holds the owner, amount and
@@ -22,7 +25,6 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     }
 
     /// @notice Why `release`, `proveHeldPayments`, `submitDisputes` or `backWithStake` skipped an entry.
-    /// Skipped evidence is not verified.
     enum SkipReason {
         STALE,                    // no open protection: never opened, already released or disputed in full
         PARTIALLY_DISPUTED,       // a share dispute relocked the remainder until maturity; no proof releases it early and
@@ -54,91 +56,39 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     error UnauthorizedOrchestrator(address caller);
     error UnauthorizedDepositor(bytes32 intentHash, address caller);
     error InvalidDisputeWindow(uint256 window);
-    error ZeroClaim();
     error OwnershipRenunciationDisabled();
-    error HeldPaymentNotVerified(bytes32 intentHash);
     error PaymentMethodMismatch(bytes32 intentHash, bytes32 expected, bytes32 actual);
     error ReleaseNotCovered(bytes32 intentHash, uint256 releaseAmount, uint256 provenAmount);
 
     /// @notice Returns the collateral vault.
     function stakeVault() external view returns (IStakeVaultV2);
 
-    /**
-     * @notice Returns the open protection for an intent; zero after release or a dispute that took the whole lock.
-     * @param _intentHash Protected intent.
-     */
+    /// @notice Returns the open protection for an intent. Closed or unknown intents return a zeroed record.
     function getProtection(bytes32 _intentHash) external view returns (Protection memory);
 
-    /**
-     * @notice Releases due protections. Stake returns to its owner's free stake and a deferred payout goes to its
-     * recipient. A hold is due at lock maturity or its earlier proven release time.
-     * @dev Each entry emits exactly one outcome. A payout emits `ProtectionReleased`. A missing protection emits
-     * `ReleaseSkipped(STALE)` and a hold that is not yet due emits `ReleaseSkipped(NOT_DUE)`. A failed vault payout
-     * reverts the entire batch. A skip is not evidence. Callers size batches for the block gas limit and any per-transaction gas cap.
-     * @param _intentHashes Protected intents to release.
-     */
+    /// @notice Releases a hold at maturity or its earlier proven release time. Stake returns to its owner and a
+    /// deferred payout goes to its recipient. Skips a missing protection or a hold that is not yet due.
     function release(bytes32[] calldata _intentHashes) external;
 
-    /**
-     * @notice Ends holds early on fresh proofs of their orders' payments. Each proof is signed by a key the
-     * PaymentVerifier's held-proof verifier trusts. `verifyHeldPayment` binds the proof's nullifiers to the order.
-     * The hold becomes due at now plus the proof's dispute window if that is sooner. A zero window pays out now.
-     * @dev Per entry: no open protection emits `ProofSkipped(STALE)`; a partially disputed one emits
-     * `ProofSkipped(PARTIALLY_DISPUTED)`, so a proof signed before the dispute cannot release the remainder.
-     * A hold already due emits `ProofSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of
-     * anything. Otherwise an invalid proof, one for another payment method, or one whose capped release amount is
-     * below the protection's reverts the whole call. A proof whose window ends no sooner changes nothing but still
-     * emits `HeldPaymentProven` with the unchanged due time. A failed vault payout reverts the entire batch. A proof never blocks a dispute.
-     * Anyone may call it. Callers size batches for the block gas limit and any per-transaction gas cap.
-     * @param _proofs One fresh payment proof per protected intent; each entry's `data` is ignored.
-     */
+    /// @notice Anyone may prove a held payment for the same method that covers the settled release amount.
+    /// The proof binds its nullifiers to the order and shortens the hold to its signed window if that ends sooner.
+    /// A zero window pays out immediately. A proof that leaves the protection open does not block a dispute.
+    /// @dev Skips missing, partially disputed or already due holds. HeldPaymentProven reports the resulting due time.
     function proveHeldPayments(IPaymentVerifierV2.VerifyPaymentData[] calldata _proofs) external;
 
-    /**
-     * @notice Irreversibly gives up the caller's own dispute protection. Immediately unlocks the remaining stake
-     * for its owner or transfers the remaining deferred payout to its recipient, regardless of maturity or releaseAt.
-     * @dev Existing depositor claims remain claimable. Waiving consumes no dispute nullifier. Evidence filed after a waiver is
-     * skipped with `DisputeSkipped(STALE)`. Closed or unknown entries emit `WaiveSkipped`. An open entry belonging
-     * to another depositor or a failed vault payout reverts the entire batch.
-     * @param _intentHashes Protected intents to waive.
-     */
+    /// @notice A depositor may waive their own protection and immediately release the remaining lock.
+    /// Existing awards stay claimable. Closed or unknown entries are skipped. Another depositor's open entry reverts.
     function waive(bytes32[] calldata _intentHashes) external;
 
-    /**
-     * @notice Replaces each listed hold's deferred payout with the caller's own free stake: the recipient is paid now,
-     * and the stake is locked until the hold's original maturity.
-     * @dev Anyone may back a hold, with stake they deposited themselves. The stake then takes the payout's place in
-     * every way: a dispute pays the maker from it, and a release, held payment proof or waive unlocks it. It locks the release
-     * amount, or the relocked remainder after a share dispute, so the maker is never covered by less. What it locks is
-     * read when the call lands: a share dispute mined first lowers it, and the backer then backs a hold already proven
-     * partly unpaid. The hold's maturity and releaseAt are unchanged.
-     * Per entry: no open protection emits `BackingSkipped(STALE)`; one that stake already backs emits
-     * `BackingSkipped(NOT_DEFERRED)`; one that `release` can already pay, at its maturity or its releaseAt,
-     * emits `BackingSkipped(MATURED)`. Not enough free stake, or a recipient that cannot be paid, reverts the whole
-     * call. Callers size batches for the block gas limit and any per-transaction gas cap.
-     * @param _intentHashes Protected intents whose deferred payout to replace.
-     */
+    /// @notice Pays the deferred recipient now and locks the caller's free stake at the original maturity.
+    /// Backs the release amount, or the remaining lock after a share dispute, preserving any early release time.
+    /// Skips missing, already backed or already due holds.
     function backWithStake(bytes32[] calldata _intentHashes) external;
 
-    /**
-     * @notice Resolves each listed dispute, in order, into an immediately claimable depositor award. A single dispute is
-     * a list of one.
-     * @dev A share dispute (`paymentCurrency == RELEASE_SHARE_CURRENCY`) signs the maker's claim in release-amount
-     * units in `paymentAmount` and pays ⌈lock × min(claim, releaseAmount) ÷ releaseAmount⌉. The paid remainder is
-     * relocked for the lock owner until the original maturity, so a later reversal of the paid part can still be
-     * disputed; the protection stays open, marked partially disputed, with any releaseAt cleared, and no held payment
-     * proof can release it early. A share dispute that leaves a remainder consumes
-     * `keccak256(abi.encode(RELEASE_SHARE_CURRENCY, disputeNullifier))`, preserving the verifier's plain nullifier
-     * for a full dispute with the same dispute ID. Every dispute that closes the protection consumes the plain
-     * nullifier. Any other currency pays the whole remaining lock and closes the protection, until it is released.
-     * Per entry, before any verification: no open protection emits `DisputeSkipped(STALE)`; a share dispute on a
-     * protection that already took one emits `DisputeSkipped(PARTIALLY_DISPUTED)`; a share dispute that would leave a
-     * remainder at or after maturity emits `DisputeSkipped(MATURED)`. Skipped entries are not verified, so a skip is
-     * not evidence of anything, and success does not mean every entry resolved: each entry ends in exactly one
-     * `DisputeResolved` (with `RemainderRelocked` after a share dispute) or `DisputeSkipped`. Invalid evidence or a
-     * zero share claim reverts the whole call. Awards are credited, not transferred, so no depositor can make
-     * another's entry fail. Callers size batches for the block gas limit and any per-transaction gas cap.
-     * @param _attestations Signed dispute evidence, one per settled intent.
-     */
+    /// @notice Credits the depositor with the whole remaining lock, or for RELEASE_SHARE_CURRENCY,
+    /// ⌈lock × min(paymentAmount, releaseAmount) ÷ releaseAmount⌉, with paymentAmount in release-amount units.
+    /// @dev Only a surviving remainder triggers RemainderRelocked. It stays locked until maturity with releaseAt cleared.
+    /// Skips missing holds, repeat share disputes and shares that would leave a remainder at or after maturity.
+    /// A zero share claim reverts only if the entry reaches resolution.
     function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external;
 }

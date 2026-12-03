@@ -581,12 +581,27 @@ contract DisputeProtectionPolicyV3Test is Test {
         _settleDeferred(ID, RECIPIENT);
         IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 0, SHARE);
 
-        vm.expectRevert(P.ZeroClaim.selector);
+        vm.expectRevert(abi.encodeWithSelector(IStakeVaultV2.InvalidClaim.selector, DEPOSITOR, 0));
         _submit(attestation);
 
         _assertOpen(ID, true);
         _assertLock(ID, RECIPIENT, NET, MATURES_AT);
-        assertFalse(disputes.isNullified(keccak256(abi.encodePacked(METHOD, _disputeId(ID)))));
+        bytes32 plainNullifier = keccak256(abi.encodePacked(METHOD, _disputeId(ID)));
+        assertFalse(disputes.isNullified(plainNullifier));
+        assertFalse(disputes.isNullified(keccak256(abi.encode(SHARE, plainNullifier))));
+    }
+
+    function test_ZeroShareAtMaturityIsSkipped() public {
+        _settleDeferred(ID, RECIPIENT);
+        IDisputeVerifier.DisputeAttestation memory attestation = _dispute(ID, 0, SHARE);
+        vm.warp(MATURES_AT);
+
+        _expectSkip(ID, P.SkipReason.MATURED);
+        _submit(attestation);
+
+        _assertOpen(ID, true);
+        _assertLock(ID, RECIPIENT, NET, MATURES_AT);
+        assertEq(vault.claimable(DEPOSITOR), 0);
     }
 
     function test_StakeShareThenFullDisputeWithSameId() public {
@@ -865,8 +880,10 @@ contract DisputeProtectionPolicyV3Test is Test {
         policy.submitDisputes(_batch(good, spent));
 
         IDisputeVerifier.DisputeAttestation memory zero = _dispute(ID2, 0, SHARE);
-        vm.expectRevert(P.ZeroClaim.selector);
+        vm.expectRevert(abi.encodeWithSelector(IStakeVaultV2.InvalidClaim.selector, DEPOSITOR, 0));
         policy.submitDisputes(_batch(good, zero));
+        bytes32 plainNullifier = keccak256(abi.encodePacked(METHOD, _disputeId(ID2)));
+        assertFalse(disputes.isNullified(keccak256(abi.encode(SHARE, plainNullifier))));
 
         IDisputeVerifier.DisputeAttestation memory unreadable = _dispute(ID2, 1, USD);
         unreadable.data = hex"1234";
