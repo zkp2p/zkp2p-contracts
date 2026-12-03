@@ -9,18 +9,6 @@ import { IPaymentVerifierV2 } from "./IPaymentVerifierV2.sol";
  * a fresh proof of an already fulfilled order's payment.
  */
 interface IPaymentVerifierV3 is IPaymentVerifierV2 {
-    /// @notice Emitted for every fresh proof of a fulfilled order's payment. Not a second payment: a reconciler that
-    /// counts payments counts `PaymentVerified` only.
-    event HeldPaymentVerified(
-        bytes32 indexed intentHash,
-        bytes32 indexed method,
-        bytes32 indexed currency,
-        uint256 amount,
-        uint256 timestamp,
-        bytes32 paymentId,
-        bytes32 payeeId
-    );
-
     event HeldAttestationVerifierUpdated(address indexed oldVerifier, address indexed newVerifier);
 
     /// @notice Verifier for fresh proofs of fulfilled orders. Any key it trusts can end holds early.
@@ -34,8 +22,9 @@ interface IPaymentVerifierV3 is IPaymentVerifierV2 {
      * @dev The last nullifier must already be bound to `intentHash` by that order's fulfilment or an earlier held proof
      * of the same order. Every binding traces back to fulfilment. An unfulfilled intent has no bound nullifier to use.
      * The attestation service anchors on the order's day-0 evidence nullifier, which commits to the fulfilled terms.
-     * Each other nullifier is bound now; one bound to another intent reverts. Calling it again with the same proof
-     * changes nothing but emits the event again. `data` is ignored.
+     * Other nullifiers are bound now. A binding to another intent reverts. Repeating a proof preserves the bindings.
+     * Reverts unless the proof verifies for `intentHash`, so a returned result is always a success for that intent.
+     * `data` is ignored.
      * @param _verifyPaymentData The fulfilled intent and the fresh payment proof.
      * @return result Verified fields; the release amount is capped at the signed snapshot's intent amount.
      * @return settlementData Signed settlement data, returned uninterpreted.

@@ -38,15 +38,6 @@ contract PaymentVerifierTest is Test {
         bytes32 paymentId,
         bytes32 payeeId
     );
-    event HeldPaymentVerified(
-        bytes32 indexed intentHash,
-        bytes32 indexed method,
-        bytes32 indexed currency,
-        uint256 amount,
-        uint256 timestamp,
-        bytes32 paymentId,
-        bytes32 payeeId
-    );
     event NullifierAdded(bytes32 indexed nullifier, bytes32 indexed intentHash, address indexed writer);
     event HeldAttestationVerifierUpdated(address indexed oldVerifier, address indexed newVerifier);
 
@@ -347,17 +338,10 @@ contract PaymentVerifierTest is Test {
             _verifyHeld(INTENT_A, held);
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
-        assertEq(logs.length, 2);
+        assertEq(logs.length, 1);
         assertEq(logs[0].topics[0], NullifierAdded.selector);
         assertEq(logs[0].topics[1], FRESH_KEY);
         assertEq(logs[0].topics[2], INTENT_A);
-        assertEq(logs[1].emitter, address(verifier));
-        assertEq(logs[1].topics[0], HeldPaymentVerified.selector);
-        assertEq(logs[1].topics[1], INTENT_A);
-        assertEq(
-            logs[1].data,
-            abi.encode(AMOUNT, TIMESTAMP * 1000, FRESH_PAYMENT_ID, PAYEE)
-        );
 
         assertTrue(result.success);
         assertEq(result.intentHash, INTENT_A);
@@ -372,9 +356,7 @@ contract PaymentVerifierTest is Test {
 
         vm.recordLogs();
         _verifyHeld(INTENT_A, _heldProof(INTENT_A, _keys(DAY0_KEY), abi.encode(uint256(0))));
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        assertEq(logs.length, 1);
-        assertEq(logs[0].topics[0], HeldPaymentVerified.selector);
+        assertEq(vm.getRecordedLogs().length, 0);
     }
 
     /// @dev Ravi's fulfilment of A failed, so no key is bound to A. His fresh proof of A must not spend the payment,
@@ -434,7 +416,7 @@ contract PaymentVerifierTest is Test {
         vm.recordLogs();
         (IPaymentVerifierV2.PaymentVerificationResultV2 memory result,) = _verifyHeld(INTENT_A, held);
         assertTrue(result.success);
-        assertEq(vm.getRecordedLogs().length, 1);
+        assertEq(vm.getRecordedLogs().length, 0);
     }
 
     /// @dev Its type alone refuses it; were it a fulfilment proof, its bound anchor would refuse it too.
@@ -502,6 +484,7 @@ contract PaymentVerifierTest is Test {
         vm.expectRevert("UPV: Data hash mismatch");
         _verifyHeld(INTENT_A, abi.encode(attestation));
 
+        snapshot.timestampBuffer = 48 hours * 1000 + 1;
         (IPaymentVerifierV2.PaymentVerificationResultV2 memory result,) =
             _verifyHeld(INTENT_A, _signHeld(INTENT_A, AMOUNT + 1, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY));
         assertEq(result.releaseAmount, AMOUNT);
