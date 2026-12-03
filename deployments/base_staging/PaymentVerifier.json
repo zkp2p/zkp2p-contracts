@@ -1,0 +1,915 @@
+{
+  "address": "0xDf31Fd8f7D9b739E147AF48b260A8F15335f5525",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "contract IOrchestratorRegistry",
+          "name": "_orchestratorRegistry",
+          "type": "address"
+        },
+        {
+          "internalType": "contract INullifierRegistryV2",
+          "name": "_nullifierRegistry",
+          "type": "address"
+        },
+        {
+          "internalType": "contract IAttestationVerifier",
+          "name": "_attestationVerifier",
+          "type": "address"
+        },
+        {
+          "internalType": "contract IAttestationVerifier",
+          "name": "_heldAttestationVerifier",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "oldVerifier",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newVerifier",
+          "type": "address"
+        }
+      ],
+      "name": "AttestationVerifierUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "oldVerifier",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newVerifier",
+          "type": "address"
+        }
+      ],
+      "name": "HeldAttestationVerifierUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousOwner",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "OwnershipTransferred",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "paymentMethod",
+          "type": "bytes32"
+        }
+      ],
+      "name": "PaymentMethodAdded",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "paymentMethod",
+          "type": "bytes32"
+        }
+      ],
+      "name": "PaymentMethodRemoved",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "intentHash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "method",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "currency",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "timestamp",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "paymentId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "payeeId",
+          "type": "bytes32"
+        }
+      ],
+      "name": "PaymentVerified",
+      "type": "event"
+    },
+    {
+      "inputs": [],
+      "name": "DOMAIN_SEPARATOR",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "_paymentMethod",
+          "type": "bytes32"
+        }
+      ],
+      "name": "addPaymentMethod",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "attestationVerifier",
+      "outputs": [
+        {
+          "internalType": "contract IAttestationVerifier",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "getPaymentMethods",
+      "outputs": [
+        {
+          "internalType": "bytes32[]",
+          "name": "",
+          "type": "bytes32[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "heldAttestationVerifier",
+      "outputs": [
+        {
+          "internalType": "contract IAttestationVerifier",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "name": "isPaymentMethod",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "nullifierRegistry",
+      "outputs": [
+        {
+          "internalType": "contract INullifierRegistryV2",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "orchestratorRegistry",
+      "outputs": [
+        {
+          "internalType": "contract IOrchestratorRegistry",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "name": "paymentMethods",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "_paymentMethod",
+          "type": "bytes32"
+        }
+      ],
+      "name": "removePaymentMethod",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "renounceOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "_newVerifier",
+          "type": "address"
+        }
+      ],
+      "name": "setAttestationVerifier",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "_newVerifier",
+          "type": "address"
+        }
+      ],
+      "name": "setHeldAttestationVerifier",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "transferOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "intentHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes",
+              "name": "paymentProof",
+              "type": "bytes"
+            },
+            {
+              "internalType": "bytes",
+              "name": "data",
+              "type": "bytes"
+            }
+          ],
+          "internalType": "struct IPaymentVerifierV2.VerifyPaymentData",
+          "name": "_verifyPaymentData",
+          "type": "tuple"
+        }
+      ],
+      "name": "verifyHeldPayment",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "bool",
+              "name": "success",
+              "type": "bool"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "intentHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "releaseAmount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "attestedReleaseAmount",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "method",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "payeeId",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "amount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "currency",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "timestamp",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "paymentId",
+                  "type": "bytes32"
+                }
+              ],
+              "internalType": "struct IPaymentVerifierV2.PaymentDetails",
+              "name": "payment",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "intentHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "amount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "paymentMethod",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "fiatCurrency",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "payeeDetails",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "conversionRate",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "signalTimestamp",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "timestampBuffer",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "payerCommitmentHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "owner",
+                  "type": "address"
+                }
+              ],
+              "internalType": "struct IPaymentVerifierV2.IntentSnapshot",
+              "name": "intent",
+              "type": "tuple"
+            }
+          ],
+          "internalType": "struct IPaymentVerifierV2.PaymentVerificationResultV2",
+          "name": "result",
+          "type": "tuple"
+        },
+        {
+          "internalType": "bytes",
+          "name": "settlementData",
+          "type": "bytes"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "intentHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes",
+              "name": "paymentProof",
+              "type": "bytes"
+            },
+            {
+              "internalType": "bytes",
+              "name": "data",
+              "type": "bytes"
+            }
+          ],
+          "internalType": "struct IPaymentVerifierV2.VerifyPaymentData",
+          "name": "_verifyPaymentData",
+          "type": "tuple"
+        }
+      ],
+      "name": "verifyPayment",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "bool",
+              "name": "success",
+              "type": "bool"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "intentHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "releaseAmount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "attestedReleaseAmount",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "method",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "payeeId",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "amount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "currency",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "timestamp",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "paymentId",
+                  "type": "bytes32"
+                }
+              ],
+              "internalType": "struct IPaymentVerifierV2.PaymentDetails",
+              "name": "payment",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "intentHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "amount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "paymentMethod",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "fiatCurrency",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "payeeDetails",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "conversionRate",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "signalTimestamp",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "timestampBuffer",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "payerCommitmentHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "owner",
+                  "type": "address"
+                }
+              ],
+              "internalType": "struct IPaymentVerifierV2.IntentSnapshot",
+              "name": "intent",
+              "type": "tuple"
+            }
+          ],
+          "internalType": "struct IPaymentVerifierV2.PaymentVerificationResultV2",
+          "name": "result",
+          "type": "tuple"
+        },
+        {
+          "internalType": "bytes",
+          "name": "settlementData",
+          "type": "bytes"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    }
+  ],
+  "transactionHash": "0x7382b22bc7b4fd948178520a8ea9b4da09787c48d5debe249cc109ae543d9fab",
+  "receipt": {
+    "to": null,
+    "from": "0x41123d6419C7b8e44157f6F3b0088442116641eC",
+    "contractAddress": "0xDf31Fd8f7D9b739E147AF48b260A8F15335f5525",
+    "transactionIndex": 31,
+    "gasUsed": "2248105",
+    "logsBloom": "0x00000000000000000000000000000000000004000000000000800000000000000000000000080000000000000000000000000000000000000000000000000000010000000000000000000000000000000001000000000000000000000000000000000000020000000000000000000800000400000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000",
+    "blockHash": "0xbd36cfed5840af59ed7807003428a90b755db19419d5d9549837df08e1e6f14e",
+    "transactionHash": "0x7382b22bc7b4fd948178520a8ea9b4da09787c48d5debe249cc109ae543d9fab",
+    "logs": [
+      {
+        "transactionIndex": 31,
+        "blockNumber": 65621923,
+        "transactionHash": "0x7382b22bc7b4fd948178520a8ea9b4da09787c48d5debe249cc109ae543d9fab",
+        "address": "0xDf31Fd8f7D9b739E147AF48b260A8F15335f5525",
+        "topics": [
+          "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+          "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "0x00000000000000000000000041123d6419c7b8e44157f6f3b0088442116641ec"
+        ],
+        "data": "0x",
+        "logIndex": 143,
+        "blockHash": "0xbd36cfed5840af59ed7807003428a90b755db19419d5d9549837df08e1e6f14e"
+      }
+    ],
+    "blockNumber": 65621923,
+    "cumulativeGasUsed": "9498823",
+    "status": 1,
+    "byzantium": true
+  },
+  "args": [
+    "0xfA6384EB6176cfEC049540526A3d2126C3666d8A",
+    "0x301f236d276343BdBf82605Dd48a9298472aADdA",
+    "0x9855a39aC5975069632e91160d8712CBfF19e864",
+    "0x9855a39aC5975069632e91160d8712CBfF19e864"
+  ],
+  "numDeployments": 1,
+  "linkedData": {
+    "paymentMethods": [
+      "0xe99a5081226cbbff9440a63da5caa04fa30f210c12c4dd9976132ac075054cd9",
+      "0xf752c7d19698ecb0bb8988abf9b9a53a4c3657f3bc8850a6fb59fdf3e3ce8cd3",
+      "0x62c7ed738ad3e7618111348af32691b5767777fbaf46a2d8943237625552645c",
+      "0xcac9daea62d7b89d75ac73af4ee14dcf25721012ae82b568c2ea5c808eaa04ff",
+      "0x5908bb0c9b87763ac6171d4104847667e7f02b4c47b574fe890c1f439ed128bb",
+      "0x90262a3db0edd0be2369c6b28f9e8511ec0bac7136cefbada0880602f87e7268",
+      "0x617f88ab82b5c1b014c539f7e75121427f0bb50a4c58b187a238531e7d58605d",
+      "0x10940ee67cfb3c6c064569ec92c0ee934cd7afa18dd2ca2d6a2254fcb009c17d",
+      "0x554a007c2217df766b977723b276671aee5ebb4adaea0edb6433c88b3e61dac5",
+      "0xa5418819c024239299ea32e09defae8ec412c03e58f5c75f1b2fe84c857f5483",
+      "0x3ccc3d4d5e769b1f82dc4988485551dc0cd3c7a3926d7d8a4dde91507199490f",
+      "0x1d966dbd6aeb8674d7c05174bd0ded7b56a798672bfb862ef20bbe8c2bbfce18",
+      "0xf81480907d808d639ad3230869e4b05a3b01b2d34e323af40f2efab807effd32",
+      "0x790dd0cc68b6e7f474649a6c0a5463a964be9d2589e2076b6dc99f5701543f51"
+    ]
+  },
+  "solcInputHash": "dd3df004607a42de7231b2d450c6aaa1",
+  "metadata": "{\"compiler\":{\"version\":\"0.8.18+commit.87f61d96\"},\"language\":\"Solidity\",\"output\":{\"abi\":[{\"inputs\":[{\"internalType\":\"contract IOrchestratorRegistry\",\"name\":\"_orchestratorRegistry\",\"type\":\"address\"},{\"internalType\":\"contract INullifierRegistryV2\",\"name\":\"_nullifierRegistry\",\"type\":\"address\"},{\"internalType\":\"contract IAttestationVerifier\",\"name\":\"_attestationVerifier\",\"type\":\"address\"},{\"internalType\":\"contract IAttestationVerifier\",\"name\":\"_heldAttestationVerifier\",\"type\":\"address\"}],\"stateMutability\":\"nonpayable\",\"type\":\"constructor\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"oldVerifier\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newVerifier\",\"type\":\"address\"}],\"name\":\"AttestationVerifierUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"oldVerifier\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newVerifier\",\"type\":\"address\"}],\"name\":\"HeldAttestationVerifierUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"previousOwner\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newOwner\",\"type\":\"address\"}],\"name\":\"OwnershipTransferred\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"bytes32\",\"name\":\"paymentMethod\",\"type\":\"bytes32\"}],\"name\":\"PaymentMethodAdded\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"bytes32\",\"name\":\"paymentMethod\",\"type\":\"bytes32\"}],\"name\":\"PaymentMethodRemoved\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"indexed\":true,\"internalType\":\"bytes32\",\"name\":\"method\",\"type\":\"bytes32\"},{\"indexed\":true,\"internalType\":\"bytes32\",\"name\":\"currency\",\"type\":\"bytes32\"},{\"indexed\":false,\"internalType\":\"uint256\",\"name\":\"amount\",\"type\":\"uint256\"},{\"indexed\":false,\"internalType\":\"uint256\",\"name\":\"timestamp\",\"type\":\"uint256\"},{\"indexed\":false,\"internalType\":\"bytes32\",\"name\":\"paymentId\",\"type\":\"bytes32\"},{\"indexed\":false,\"internalType\":\"bytes32\",\"name\":\"payeeId\",\"type\":\"bytes32\"}],\"name\":\"PaymentVerified\",\"type\":\"event\"},{\"inputs\":[],\"name\":\"DOMAIN_SEPARATOR\",\"outputs\":[{\"internalType\":\"bytes32\",\"name\":\"\",\"type\":\"bytes32\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"bytes32\",\"name\":\"_paymentMethod\",\"type\":\"bytes32\"}],\"name\":\"addPaymentMethod\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"attestationVerifier\",\"outputs\":[{\"internalType\":\"contract IAttestationVerifier\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"getPaymentMethods\",\"outputs\":[{\"internalType\":\"bytes32[]\",\"name\":\"\",\"type\":\"bytes32[]\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"heldAttestationVerifier\",\"outputs\":[{\"internalType\":\"contract IAttestationVerifier\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"bytes32\",\"name\":\"\",\"type\":\"bytes32\"}],\"name\":\"isPaymentMethod\",\"outputs\":[{\"internalType\":\"bool\",\"name\":\"\",\"type\":\"bool\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"nullifierRegistry\",\"outputs\":[{\"internalType\":\"contract INullifierRegistryV2\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"orchestratorRegistry\",\"outputs\":[{\"internalType\":\"contract IOrchestratorRegistry\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"owner\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"name\":\"paymentMethods\",\"outputs\":[{\"internalType\":\"bytes32\",\"name\":\"\",\"type\":\"bytes32\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"bytes32\",\"name\":\"_paymentMethod\",\"type\":\"bytes32\"}],\"name\":\"removePaymentMethod\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"renounceOwnership\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"_newVerifier\",\"type\":\"address\"}],\"name\":\"setAttestationVerifier\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"_newVerifier\",\"type\":\"address\"}],\"name\":\"setHeldAttestationVerifier\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"newOwner\",\"type\":\"address\"}],\"name\":\"transferOwnership\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"components\":[{\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"internalType\":\"bytes\",\"name\":\"paymentProof\",\"type\":\"bytes\"},{\"internalType\":\"bytes\",\"name\":\"data\",\"type\":\"bytes\"}],\"internalType\":\"struct IPaymentVerifierV2.VerifyPaymentData\",\"name\":\"_verifyPaymentData\",\"type\":\"tuple\"}],\"name\":\"verifyHeldPayment\",\"outputs\":[{\"components\":[{\"internalType\":\"bool\",\"name\":\"success\",\"type\":\"bool\"},{\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"releaseAmount\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"attestedReleaseAmount\",\"type\":\"uint256\"},{\"components\":[{\"internalType\":\"bytes32\",\"name\":\"method\",\"type\":\"bytes32\"},{\"internalType\":\"bytes32\",\"name\":\"payeeId\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"amount\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"currency\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"timestamp\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"paymentId\",\"type\":\"bytes32\"}],\"internalType\":\"struct IPaymentVerifierV2.PaymentDetails\",\"name\":\"payment\",\"type\":\"tuple\"},{\"components\":[{\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"amount\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"paymentMethod\",\"type\":\"bytes32\"},{\"internalType\":\"bytes32\",\"name\":\"fiatCurrency\",\"type\":\"bytes32\"},{\"internalType\":\"bytes32\",\"name\":\"payeeDetails\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"conversionRate\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"signalTimestamp\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"timestampBuffer\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"payerCommitmentHash\",\"type\":\"bytes32\"},{\"internalType\":\"address\",\"name\":\"owner\",\"type\":\"address\"}],\"internalType\":\"struct IPaymentVerifierV2.IntentSnapshot\",\"name\":\"intent\",\"type\":\"tuple\"}],\"internalType\":\"struct IPaymentVerifierV2.PaymentVerificationResultV2\",\"name\":\"result\",\"type\":\"tuple\"},{\"internalType\":\"bytes\",\"name\":\"settlementData\",\"type\":\"bytes\"}],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"components\":[{\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"internalType\":\"bytes\",\"name\":\"paymentProof\",\"type\":\"bytes\"},{\"internalType\":\"bytes\",\"name\":\"data\",\"type\":\"bytes\"}],\"internalType\":\"struct IPaymentVerifierV2.VerifyPaymentData\",\"name\":\"_verifyPaymentData\",\"type\":\"tuple\"}],\"name\":\"verifyPayment\",\"outputs\":[{\"components\":[{\"internalType\":\"bool\",\"name\":\"success\",\"type\":\"bool\"},{\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"releaseAmount\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"attestedReleaseAmount\",\"type\":\"uint256\"},{\"components\":[{\"internalType\":\"bytes32\",\"name\":\"method\",\"type\":\"bytes32\"},{\"internalType\":\"bytes32\",\"name\":\"payeeId\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"amount\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"currency\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"timestamp\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"paymentId\",\"type\":\"bytes32\"}],\"internalType\":\"struct IPaymentVerifierV2.PaymentDetails\",\"name\":\"payment\",\"type\":\"tuple\"},{\"components\":[{\"internalType\":\"bytes32\",\"name\":\"intentHash\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"amount\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"paymentMethod\",\"type\":\"bytes32\"},{\"internalType\":\"bytes32\",\"name\":\"fiatCurrency\",\"type\":\"bytes32\"},{\"internalType\":\"bytes32\",\"name\":\"payeeDetails\",\"type\":\"bytes32\"},{\"internalType\":\"uint256\",\"name\":\"conversionRate\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"signalTimestamp\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"timestampBuffer\",\"type\":\"uint256\"},{\"internalType\":\"bytes32\",\"name\":\"payerCommitmentHash\",\"type\":\"bytes32\"},{\"internalType\":\"address\",\"name\":\"owner\",\"type\":\"address\"}],\"internalType\":\"struct IPaymentVerifierV2.IntentSnapshot\",\"name\":\"intent\",\"type\":\"tuple\"}],\"internalType\":\"struct IPaymentVerifierV2.PaymentVerificationResultV2\",\"name\":\"result\",\"type\":\"tuple\"},{\"internalType\":\"bytes\",\"name\":\"settlementData\",\"type\":\"bytes\"}],\"stateMutability\":\"nonpayable\",\"type\":\"function\"}],\"devdoc\":{\"details\":\"attestation.data is `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`, signed under this deployment's EIP-712 domain. settlementData is opaque here and to OrchestratorV4; the settlement policy decodes it.The attestation service derives the nullifiers and owns what they mean. It must scope each one to its payment method, keep the derivation of every existing identifier kind unchanged so settled payments stay spent, and give every proof route for a transfer a common nullifier. This contract does not hash or interpret them. `PaymentDetails.paymentId` is the receipt's identifier only; replay protection rests on the nullifiers.\",\"kind\":\"dev\",\"methods\":{\"addPaymentMethod(bytes32)\":{\"params\":{\"_paymentMethod\":\"The payment method hash; Hash the payment method name in lowercase\"}},\"constructor\":{\"details\":\"`_nullifierRegistry` is a NullifierRegistryV3, declared through the V2 interface the shared base uses. The base calls only `isNullified` and `addNullifier`, which V3 exposes with the same signatures; the V2-only views do not exist there. Held proofs also read V3 bindings through `intentHashByNullifier`.\"},\"owner()\":{\"details\":\"Returns the address of the current owner.\"},\"removePaymentMethod(bytes32)\":{\"params\":{\"_paymentMethod\":\"The payment method to remove\"}},\"renounceOwnership()\":{\"details\":\"Leaves the contract without owner. It will not be possible to call `onlyOwner` functions. Can only be called by the current owner. NOTE: Renouncing ownership will leave the contract without an owner, thereby disabling any functionality that is only available to the owner.\"},\"setAttestationVerifier(address)\":{\"params\":{\"_newVerifier\":\"The new attestation verifier address\"}},\"setHeldAttestationVerifier(address)\":{\"params\":{\"_newVerifier\":\"New deployed attestation verifier.\"}},\"transferOwnership(address)\":{\"details\":\"Transfers ownership of the contract to a new account (`newOwner`). Can only be called by the current owner.\"},\"verifyHeldPayment((bytes32,bytes,bytes))\":{\"details\":\"The last nullifier must already be bound to `intentHash` by that order's fulfilment or an earlier held proof of the same order. Every binding traces back to fulfilment. An unfulfilled intent has no bound nullifier to use. The attestation service anchors on the order's day-0 evidence nullifier, which commits to the fulfilled terms. Other nullifiers are bound now. A binding to another intent reverts. Repeating a proof preserves the bindings. Reverts unless the proof verifies for `intentHash`, so a returned result is always a success for that intent. `data` is ignored.\",\"params\":{\"_verifyPaymentData\":\"The fulfilled intent and the fresh payment proof.\"},\"returns\":{\"result\":\"Verified fields; the release amount is capped at the signed snapshot's intent amount.\",\"settlementData\":\"Signed settlement data, returned uninterpreted.\"}},\"verifyPayment((bytes32,bytes,bytes))\":{\"details\":\"Ensure the orchestrator verifies the intent exists before calling this function\",\"params\":{\"_verifyPaymentData\":\"Payment proof and intent details required for verification\"},\"returns\":{\"result\":\"Fully static verified result with the V1 three-word prefix and uncapped attested amount\",\"settlementData\":\"Signed settlement data, returned uninterpreted\"}}},\"stateVariables\":{\"HELD_PAYMENT_ATTESTATION_TYPEHASH\":{\"details\":\"Held proofs sign their own type, so a fulfilment proof, whose snapshot only a live intent checks, can never pass as one, and a held proof can never fulfil.\"}},\"title\":\"PaymentVerifier\",\"version\":1},\"userdoc\":{\"events\":{\"PaymentVerified(bytes32,bytes32,bytes32,uint256,uint256,bytes32,bytes32)\":{\"notice\":\"Capture and emit payment details for offchain reconciliation\"}},\"kind\":\"user\",\"methods\":{\"addPaymentMethod(bytes32)\":{\"notice\":\"ONLY OWNER: Adds a new payment method with timestamp buffer\"},\"heldAttestationVerifier()\":{\"notice\":\"Verifier for fresh proofs of fulfilled orders. Any key it trusts can end holds early.\"},\"removePaymentMethod(bytes32)\":{\"notice\":\"ONLY OWNER: Removes a payment method and associated configuration\"},\"setAttestationVerifier(address)\":{\"notice\":\"Updates the attestation verifier contract\"},\"setHeldAttestationVerifier(address)\":{\"notice\":\"ONLY OWNER: Replaces the verifier for held proofs, for example to trust fewer keys than fulfilment: a key it trusts can end holds early.\"},\"verifyHeldPayment((bytes32,bytes,bytes))\":{\"notice\":\"Verifies a signed proof of an already fulfilled order's payment and binds the proof's nullifiers to that order. Anyone may call it. The proof is signed as `HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)`, never as a fulfilment's `PaymentAttestation`, under the same domain.\"},\"verifyPayment((bytes32,bytes,bytes))\":{\"notice\":\"ONLY ORCHESTRATOR: Verifies a standardized payment attestation generated by the attestation service. NOTE: This contract has write permissions on nullifier registry, and nullifies the payment after verification. Hence only Orchestrator can call this function to prevent griefing.\"}},\"notice\":\"Preserves V5 payment verification for OrchestratorV4 and consumes every nullifier the attestation signs for a payment, so two proofs of the same transfer that share a nullifier cannot both settle.\",\"version\":1}},\"settings\":{\"compilationTarget\":{\"contracts/unifiedVerifier/PaymentVerifier.sol\":\"PaymentVerifier\"},\"evmVersion\":\"paris\",\"libraries\":{},\"metadata\":{\"bytecodeHash\":\"ipfs\",\"useLiteralContent\":true},\"optimizer\":{\"enabled\":true,\"runs\":200},\"remappings\":[],\"viaIR\":true},\"sources\":{\"@openzeppelin/contracts/access/Ownable.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n// OpenZeppelin Contracts (last updated v4.9.0) (access/Ownable.sol)\\n\\npragma solidity ^0.8.0;\\n\\nimport \\\"../utils/Context.sol\\\";\\n\\n/**\\n * @dev Contract module which provides a basic access control mechanism, where\\n * there is an account (an owner) that can be granted exclusive access to\\n * specific functions.\\n *\\n * By default, the owner account will be the one that deploys the contract. This\\n * can later be changed with {transferOwnership}.\\n *\\n * This module is used through inheritance. It will make available the modifier\\n * `onlyOwner`, which can be applied to your functions to restrict their use to\\n * the owner.\\n */\\nabstract contract Ownable is Context {\\n    address private _owner;\\n\\n    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);\\n\\n    /**\\n     * @dev Initializes the contract setting the deployer as the initial owner.\\n     */\\n    constructor() {\\n        _transferOwnership(_msgSender());\\n    }\\n\\n    /**\\n     * @dev Throws if called by any account other than the owner.\\n     */\\n    modifier onlyOwner() {\\n        _checkOwner();\\n        _;\\n    }\\n\\n    /**\\n     * @dev Returns the address of the current owner.\\n     */\\n    function owner() public view virtual returns (address) {\\n        return _owner;\\n    }\\n\\n    /**\\n     * @dev Throws if the sender is not the owner.\\n     */\\n    function _checkOwner() internal view virtual {\\n        require(owner() == _msgSender(), \\\"Ownable: caller is not the owner\\\");\\n    }\\n\\n    /**\\n     * @dev Leaves the contract without owner. It will not be possible to call\\n     * `onlyOwner` functions. Can only be called by the current owner.\\n     *\\n     * NOTE: Renouncing ownership will leave the contract without an owner,\\n     * thereby disabling any functionality that is only available to the owner.\\n     */\\n    function renounceOwnership() public virtual onlyOwner {\\n        _transferOwnership(address(0));\\n    }\\n\\n    /**\\n     * @dev Transfers ownership of the contract to a new account (`newOwner`).\\n     * Can only be called by the current owner.\\n     */\\n    function transferOwnership(address newOwner) public virtual onlyOwner {\\n        require(newOwner != address(0), \\\"Ownable: new owner is the zero address\\\");\\n        _transferOwnership(newOwner);\\n    }\\n\\n    /**\\n     * @dev Transfers ownership of the contract to a new account (`newOwner`).\\n     * Internal function without access restriction.\\n     */\\n    function _transferOwnership(address newOwner) internal virtual {\\n        address oldOwner = _owner;\\n        _owner = newOwner;\\n        emit OwnershipTransferred(oldOwner, newOwner);\\n    }\\n}\\n\",\"keccak256\":\"0xba43b97fba0d32eb4254f6a5a297b39a19a247082a02d6e69349e071e2946218\",\"license\":\"MIT\"},\"@openzeppelin/contracts/utils/Context.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n// OpenZeppelin Contracts v4.4.1 (utils/Context.sol)\\n\\npragma solidity ^0.8.0;\\n\\n/**\\n * @dev Provides information about the current execution context, including the\\n * sender of the transaction and its data. While these are generally available\\n * via msg.sender and msg.data, they should not be accessed in such a direct\\n * manner, since when dealing with meta-transactions the account sending and\\n * paying for execution may not be the actual sender (as far as an application\\n * is concerned).\\n *\\n * This contract is only required for intermediate, library-like contracts.\\n */\\nabstract contract Context {\\n    function _msgSender() internal view virtual returns (address) {\\n        return msg.sender;\\n    }\\n\\n    function _msgData() internal view virtual returns (bytes calldata) {\\n        return msg.data;\\n    }\\n}\\n\",\"keccak256\":\"0xe2e337e6dde9ef6b680e07338c493ebea1b5fd09b43424112868e9cc1706bca7\",\"license\":\"MIT\"},\"@openzeppelin/contracts/utils/introspection/ERC165Checker.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n// OpenZeppelin Contracts (last updated v4.9.0) (utils/introspection/ERC165Checker.sol)\\n\\npragma solidity ^0.8.0;\\n\\nimport \\\"./IERC165.sol\\\";\\n\\n/**\\n * @dev Library used to query support of an interface declared via {IERC165}.\\n *\\n * Note that these functions return the actual result of the query: they do not\\n * `revert` if an interface is not supported. It is up to the caller to decide\\n * what to do in these cases.\\n */\\nlibrary ERC165Checker {\\n    // As per the EIP-165 spec, no interface should ever match 0xffffffff\\n    bytes4 private constant _INTERFACE_ID_INVALID = 0xffffffff;\\n\\n    /**\\n     * @dev Returns true if `account` supports the {IERC165} interface.\\n     */\\n    function supportsERC165(address account) internal view returns (bool) {\\n        // Any contract that implements ERC165 must explicitly indicate support of\\n        // InterfaceId_ERC165 and explicitly indicate non-support of InterfaceId_Invalid\\n        return\\n            supportsERC165InterfaceUnchecked(account, type(IERC165).interfaceId) &&\\n            !supportsERC165InterfaceUnchecked(account, _INTERFACE_ID_INVALID);\\n    }\\n\\n    /**\\n     * @dev Returns true if `account` supports the interface defined by\\n     * `interfaceId`. Support for {IERC165} itself is queried automatically.\\n     *\\n     * See {IERC165-supportsInterface}.\\n     */\\n    function supportsInterface(address account, bytes4 interfaceId) internal view returns (bool) {\\n        // query support of both ERC165 as per the spec and support of _interfaceId\\n        return supportsERC165(account) && supportsERC165InterfaceUnchecked(account, interfaceId);\\n    }\\n\\n    /**\\n     * @dev Returns a boolean array where each value corresponds to the\\n     * interfaces passed in and whether they're supported or not. This allows\\n     * you to batch check interfaces for a contract where your expectation\\n     * is that some interfaces may not be supported.\\n     *\\n     * See {IERC165-supportsInterface}.\\n     *\\n     * _Available since v3.4._\\n     */\\n    function getSupportedInterfaces(\\n        address account,\\n        bytes4[] memory interfaceIds\\n    ) internal view returns (bool[] memory) {\\n        // an array of booleans corresponding to interfaceIds and whether they're supported or not\\n        bool[] memory interfaceIdsSupported = new bool[](interfaceIds.length);\\n\\n        // query support of ERC165 itself\\n        if (supportsERC165(account)) {\\n            // query support of each interface in interfaceIds\\n            for (uint256 i = 0; i < interfaceIds.length; i++) {\\n                interfaceIdsSupported[i] = supportsERC165InterfaceUnchecked(account, interfaceIds[i]);\\n            }\\n        }\\n\\n        return interfaceIdsSupported;\\n    }\\n\\n    /**\\n     * @dev Returns true if `account` supports all the interfaces defined in\\n     * `interfaceIds`. Support for {IERC165} itself is queried automatically.\\n     *\\n     * Batch-querying can lead to gas savings by skipping repeated checks for\\n     * {IERC165} support.\\n     *\\n     * See {IERC165-supportsInterface}.\\n     */\\n    function supportsAllInterfaces(address account, bytes4[] memory interfaceIds) internal view returns (bool) {\\n        // query support of ERC165 itself\\n        if (!supportsERC165(account)) {\\n            return false;\\n        }\\n\\n        // query support of each interface in interfaceIds\\n        for (uint256 i = 0; i < interfaceIds.length; i++) {\\n            if (!supportsERC165InterfaceUnchecked(account, interfaceIds[i])) {\\n                return false;\\n            }\\n        }\\n\\n        // all interfaces supported\\n        return true;\\n    }\\n\\n    /**\\n     * @notice Query if a contract implements an interface, does not check ERC165 support\\n     * @param account The address of the contract to query for support of an interface\\n     * @param interfaceId The interface identifier, as specified in ERC-165\\n     * @return true if the contract at account indicates support of the interface with\\n     * identifier interfaceId, false otherwise\\n     * @dev Assumes that account contains a contract that supports ERC165, otherwise\\n     * the behavior of this method is undefined. This precondition can be checked\\n     * with {supportsERC165}.\\n     *\\n     * Some precompiled contracts will falsely indicate support for a given interface, so caution\\n     * should be exercised when using this function.\\n     *\\n     * Interface identification is specified in ERC-165.\\n     */\\n    function supportsERC165InterfaceUnchecked(address account, bytes4 interfaceId) internal view returns (bool) {\\n        // prepare call\\n        bytes memory encodedParams = abi.encodeWithSelector(IERC165.supportsInterface.selector, interfaceId);\\n\\n        // perform static call\\n        bool success;\\n        uint256 returnSize;\\n        uint256 returnValue;\\n        assembly {\\n            success := staticcall(30000, account, add(encodedParams, 0x20), mload(encodedParams), 0x00, 0x20)\\n            returnSize := returndatasize()\\n            returnValue := mload(0x00)\\n        }\\n\\n        return success && returnSize >= 0x20 && returnValue > 0;\\n    }\\n}\\n\",\"keccak256\":\"0x5a08ad61f4e82b8a3323562661a86fb10b10190848073fdc13d4ac43710ffba5\",\"license\":\"MIT\"},\"@openzeppelin/contracts/utils/introspection/IERC165.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n// OpenZeppelin Contracts v4.4.1 (utils/introspection/IERC165.sol)\\n\\npragma solidity ^0.8.0;\\n\\n/**\\n * @dev Interface of the ERC165 standard, as defined in the\\n * https://eips.ethereum.org/EIPS/eip-165[EIP].\\n *\\n * Implementers can declare support of contract interfaces, which can then be\\n * queried by others ({ERC165Checker}).\\n *\\n * For an implementation, see {ERC165}.\\n */\\ninterface IERC165 {\\n    /**\\n     * @dev Returns true if this contract implements the interface defined by\\n     * `interfaceId`. See the corresponding\\n     * https://eips.ethereum.org/EIPS/eip-165#how-interfaces-are-identified[EIP section]\\n     * to learn more about how these ids are created.\\n     *\\n     * This function call must use less than 30 000 gas.\\n     */\\n    function supportsInterface(bytes4 interfaceId) external view returns (bool);\\n}\\n\",\"keccak256\":\"0x447a5f3ddc18419d41ff92b3773fb86471b1db25773e07f877f548918a185bf1\",\"license\":\"MIT\"},\"contracts/external/Bytes32ArrayUtils.sol\":{\"content\":\"//SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.17;\\n\\n/**\\n * @title Bytes32ArrayUtils\\n * @author ZKP2P\\n *\\n * Fork of Set Protocol's AddressArrayUtils library adapted for usage with bytes32 arrays.\\n */\\nlibrary Bytes32ArrayUtils {\\n\\n    uint256 constant internal MAX_INT = 2**256 - 1;\\n\\n    /**\\n     * Finds the index of the first occurrence of the given element.\\n     * @param A The input array to search\\n     * @param a The value to find\\n     * @return Returns (index and isIn) for the first occurrence starting from index 0\\n     */\\n    function indexOf(bytes32[] memory A, bytes32 a) internal pure returns (uint256, bool) {\\n        uint256 length = A.length;\\n        for (uint256 i = 0; i < length; i++) {\\n            if (A[i] == a) {\\n                return (i, true);\\n            }\\n        }\\n        return (MAX_INT, false);\\n    }\\n\\n    /**\\n    * Returns true if the value is present in the list. Uses indexOf internally.\\n    * @param A The input array to search\\n    * @param a The value to find\\n    * @return Returns isIn for the first occurrence starting from index 0\\n    */\\n    function contains(bytes32[] memory A, bytes32 a) internal pure returns (bool) {\\n        (, bool isIn) = indexOf(A, a);\\n        return isIn;\\n    }\\n\\n    /**\\n    * Returns true if there are 2 elements that are the same in an array\\n    * @param A The input array to search\\n    * @return Returns boolean for the first occurrence of a duplicate\\n    */\\n    function hasDuplicate(bytes32[] memory A) internal pure returns(bool) {\\n        require(A.length > 0, \\\"A is empty\\\");\\n\\n        for (uint256 i = 0; i < A.length - 1; i++) {\\n            bytes32 current = A[i];\\n            for (uint256 j = i + 1; j < A.length; j++) {\\n                if (current == A[j]) {\\n                    return true;\\n                }\\n            }\\n        }\\n        return false;\\n    }\\n\\n    /**\\n     * @param A The input array to search\\n     * @param a The bytes32 to remove\\n     * @return Returns the array with the object removed.\\n     */\\n    function remove(bytes32[] memory A, bytes32 a)\\n        internal\\n        pure\\n        returns (bytes32[] memory)\\n    {\\n        (uint256 index, bool isIn) = indexOf(A, a);\\n        if (!isIn) {\\n            revert(\\\"bytes32 not in array.\\\");\\n        } else {\\n            (bytes32[] memory _A,) = pop(A, index);\\n            return _A;\\n        }\\n    }\\n\\n    /**\\n     * @param A The input array to search\\n     * @param a The bytes32 to remove\\n     */\\n    function removeStorage(bytes32[] storage A, bytes32 a)\\n        internal\\n    {\\n        (uint256 index, bool isIn) = indexOf(A, a);\\n        if (!isIn) {\\n            revert(\\\"bytes32 not in array.\\\");\\n        } else {\\n            uint256 lastIndex = A.length - 1; // If the array would be empty, the previous line would throw, so no underflow here\\n            if (index != lastIndex) { A[index] = A[lastIndex]; }\\n            A.pop();\\n        }\\n    }\\n\\n    /**\\n    * Removes specified index from array\\n    * @param A The input array to search\\n    * @param index The index to remove\\n    * @return Returns the new array and the removed entry\\n    */\\n    function pop(bytes32[] memory A, uint256 index)\\n        internal\\n        pure\\n        returns (bytes32[] memory, bytes32)\\n    {\\n        uint256 length = A.length;\\n        require(index < A.length, \\\"Index must be < A length\\\");\\n        bytes32[] memory newBytes = new bytes32[](length - 1);\\n        for (uint256 i = 0; i < index; i++) {\\n            newBytes[i] = A[i];\\n        }\\n        for (uint256 j = index + 1; j < length; j++) {\\n            newBytes[j - 1] = A[j];\\n        }\\n        return (newBytes, A[index]);\\n    }\\n}\\n\",\"keccak256\":\"0x14d572deda126ff812eb5ab0eed33120e13cc568fd611a4a6bff652f3e8440a8\",\"license\":\"MIT\"},\"contracts/interfaces/IAttestationVerifier.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\n/**\\n * @title IAttestationVerifier\\n * @notice Interface for verifying attestations from various sources (witnesses, TEE, etc.)\\n */\\ninterface IAttestationVerifier {\\n    /**\\n     * @notice Verifies attestations for a given digest\\n     * @param _digest The message digest to verify (EIP-712 formatted)\\n     * @param _sigs Array of signatures from attestors\\n     * @param _data Verification data containing attestor identities or hints\\n     * @return isValid Returns true if the attestation is valid, false otherwise\\n     */\\n    function verify(\\n        bytes32 _digest,\\n        bytes[] calldata _sigs,\\n        bytes calldata _data\\n    ) external view returns (bool isValid);\\n}\",\"keccak256\":\"0x04c971cef71d95e252a97e1a242adda47bcf2bd63e86f7fd4a2da2a9a1828818\",\"license\":\"MIT\"},\"contracts/interfaces/IIntentSettlementPolicy.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\n/// @notice Minimal settlement boundary used by OrchestratorV4.\\n/// @dev O4 depends only on these two functions, so settlement rules can change without deploying another\\n/// orchestrator. O4 applies its current policy at settlement.\\ninterface IIntentSettlementPolicy {\\n    struct SettlementContext {\\n        bytes32 intentHash;\\n        address token;\\n        address taker;\\n        address recipient;\\n        address depositor; // Captured before escrow unlock can delete the deposit.\\n        bytes32 paymentMethod;\\n        uint256 releaseAmount;\\n        uint256 netAmount;\\n        bytes settlementData; // Signed by the attestor; opaque to O4\\n    }\\n\\n    /// @notice Selects immediate or deferred settlement for a verified fulfilment by a non-whitelisted taker.\\n    /// @return deferralVault Zero to pay intent.to now; otherwise the vault that receives netAmount.\\n    function settleIntent(SettlementContext calldata context) external returns (address deferralVault);\\n\\n    /// @notice Locks the net payout O4 just transferred to the deferral vault.\\n    /// @dev O4 passes the same context it passed to settleIntent, in the same transaction.\\n    function onDeferredPayoutFunded(SettlementContext calldata context) external;\\n}\\n\",\"keccak256\":\"0xb87ce9e37cd3f3e14800446b860366dbb9aa81bc671520777376ee70f3deb672\",\"license\":\"MIT\"},\"contracts/interfaces/IIntentSignalPolicy.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\nimport { IOrchestratorV4 } from \\\"./IOrchestratorV4.sol\\\";\\n\\n/// @notice Minimal signal boundary used by OrchestratorV4.\\n/// @dev Governance replaces the policy to change signal rules without deploying another orchestrator.\\ninterface IIntentSignalPolicy {\\n    /// @notice Admits a signal; reverts to reject it before any funds are locked.\\n    /// @dev UPV4 trusts the payer commitment O4 stores, so a policy must reject one it cannot vouch for.\\n    /// @return takerWhitelisted Whether the intent settles without the settlement policy\\n    /// @return arbitrator Address that may release, cancel and extend the intent; zero for none\\n    function validateSignalIntent(address taker, IOrchestratorV4.SignalIntentParams calldata params)\\n        external\\n        returns (bool takerWhitelisted, address arbitrator);\\n}\\n\",\"keccak256\":\"0x9543e6394bfa295825ab98a57abf4121e8a0238b23a813ecf451156a5a4624bf\",\"license\":\"MIT\"},\"contracts/interfaces/INullifierRegistry.sol\":{\"content\":\"//SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.18;\\n\\ninterface INullifierRegistry {\\n    function addNullifier(bytes32 _nullifier) external;\\n    function isNullified(bytes32 _nullifier) external view returns(bool);\\n}\\n\",\"keccak256\":\"0x107164bc9a320938b513305878163b7fa884da4cdae58d0c8e81bfbb00c97c5e\",\"license\":\"MIT\"},\"contracts/interfaces/INullifierRegistryV2.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.18;\\n\\nimport { INullifierRegistry } from \\\"./INullifierRegistry.sol\\\";\\n\\n/**\\n * @title INullifierRegistryV2\\n * @notice Canonically binds each consumed payment nullifier to the intent it fulfilled.\\n */\\ninterface INullifierRegistryV2 {\\n    event NullifierAdded(bytes32 indexed nullifier, bytes32 indexed intentHash, address indexed writer);\\n    event WriterAdded(address indexed writer);\\n    event WriterRemoved(address indexed writer);\\n\\n    error ZeroAddress();\\n    error ZeroNullifier();\\n    error ZeroIntentHash();\\n    error UnauthorizedWriter(address caller);\\n    error WriterAlreadyAuthorized(address writer);\\n    error WriterNotAuthorized(address writer);\\n    error NullifierAlreadyExists(bytes32 nullifier);\\n    error IntentAlreadyBound(bytes32 intentHash, bytes32 nullifier);\\n\\n    function legacyNullifierRegistry() external view returns (INullifierRegistry);\\n    function isNullified(bytes32 _nullifier) external view returns (bool);\\n    function intentHashByNullifier(bytes32 _nullifier) external view returns (bytes32);\\n    function nullifierByIntentHash(bytes32 _intentHash) external view returns (bytes32);\\n    function addNullifier(bytes32 _nullifier, bytes32 _intentHash) external;\\n    function isWriter(address _writer) external view returns (bool);\\n    function getWriters() external view returns (address[] memory);\\n    function addWritePermission(address _writer) external;\\n    function removeWritePermission(address _writer) external;\\n}\\n\",\"keccak256\":\"0xc1041b10ce93c7b93d3cf6cbd4716abf4c4dfca62b9b2c12da777d26dc3d4141\",\"license\":\"MIT\"},\"contracts/interfaces/IOrchestratorRegistry.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.18;\\n\\n/**\\n * @title IOrchestratorRegistry\\n * @notice Interface for EscrowV2 orchestrator authorization registry.\\n */\\ninterface IOrchestratorRegistry {\\n    /**\\n     * @notice Adds an orchestrator to the allowlist.\\n     * @param _orchestrator Orchestrator address to add.\\n     */\\n    function addOrchestrator(address _orchestrator) external;\\n\\n    /**\\n     * @notice Removes an orchestrator from the allowlist.\\n     * @param _orchestrator Orchestrator address to remove.\\n     */\\n    function removeOrchestrator(address _orchestrator) external;\\n\\n    /**\\n     * @notice Returns whether an address is currently allowlisted as orchestrator.\\n     * @param _orchestrator Address to check.\\n     * @return allowed True when `_orchestrator` is authorized.\\n     */\\n    function isOrchestrator(address _orchestrator) external view returns (bool allowed);\\n}\\n\",\"keccak256\":\"0xbb2d52f475b9ebd4aadd233040b62a438cf296463fd7b269d12f28c273d0a040\",\"license\":\"MIT\"},\"contracts/interfaces/IOrchestratorV4.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.18;\\n\\nimport { IReferralFee } from \\\"./IReferralFee.sol\\\";\\nimport { IIntentSettlementPolicy } from \\\"./IIntentSettlementPolicy.sol\\\";\\nimport { IIntentSignalPolicy } from \\\"./IIntentSignalPolicy.sol\\\";\\n\\n/**\\n * @title IOrchestratorV4\\n * @notice Interface for the V4 orchestrator with deferred settlement.\\n * @dev Intent keeps V3 field order with the intent hooks removed and the hook data replaced by payerCommitment,\\n * then appends takerWhitelisted and arbitrator.\\n */\\ninterface IOrchestratorV4 {\\n\\n    /* ============ Structs ============ */\\n\\n    struct Intent {\\n        address owner;                              // Address of the intent owner\\n        address to;                                 // Address to forward funds to (can be same as owner)\\n        address escrow;                             // Address of the escrow contract holding the deposit\\n        uint256 depositId;                          // ID of the deposit the intent is associated with\\n        uint256 amount;                             // Amount of the deposit.token the owner wants to take\\n        uint256 timestamp;                          // Timestamp of the intent\\n        bytes32 paymentMethod;                      // The payment method to be used for the offchain payment\\n        bytes32 fiatCurrency;                       // Currency code that the owner is paying in offchain (keccak256 hash of the currency code)\\n        uint256 conversionRate;                     // Conversion rate of deposit token to fiat currency at the time of intent\\n        bytes32 payeeId;                            // Hashed payee identifier to whom the owner will pay offchain\\n        IReferralFee.ReferralFee[] referralFees;    // Referral fee recipients and fee rates paid by the taker\\n        bytes payerCommitment;                      // What the payer commits to, e.g. a salted payer ID hash; empty = none\\n        bool takerWhitelisted;                      // Signal policy admitted the taker as whitelisted; skips the settlement policy\\n        address arbitrator;                         // Arbitrator the signal policy named; can release, cancel or extend; zero = none\\n    }\\n\\n    struct SignalIntentParams {\\n        address escrow;                             // The escrow contract where the deposit is held\\n        uint256 depositId;                          // The ID of the deposit the taker intends to use\\n        uint256 amount;                             // The amount of deposit.token the user wants to take\\n        address to;                                 // Address to forward funds to\\n        bytes32 paymentMethod;                      // The payment method to be used for the offchain payment\\n        bytes32 fiatCurrency;                       // The currency code for offchain payment\\n        uint256 conversionRate;                     // The conversion rate agreed offchain\\n        IReferralFee.ReferralFee[] referralFees;    // Referral fee recipients and fee rates paid by the taker\\n        bytes gatingServiceSignature;               // Signature from the gating service, checked by the signal policy\\n        uint256 signatureExpiration;                // Timestamp when the gating service signature expires\\n        bytes payerCommitment;                      // Vouched for by the signal policy; UPV4 requires the attestor to sign its hash\\n        bytes32 groupId;                            // Group the taker signals through; the signal policy may name its arbitrator; zero = none\\n    }\\n\\n    struct FulfillIntentParams {\\n        bytes paymentProof;                         // Payment proof. Can be Groth16 Proof, TLSNotary proof, TLSProxy proof, attestation etc.\\n        bytes32 intentHash;                         // Identifier of intent being fulfilled\\n        bytes verificationData;                     // Additional data for payment verifier\\n    }\\n\\n    /* ============ Events ============ */\\n\\n    event IntentPayoutDeferred(bytes32 indexed intentHash, address indexed recipient, address indexed vault, uint256 amount);\\n\\n    /// @dev groupId is the value the taker passed in SignalIntentParams; the signal policy ignores it when the\\n    /// deposit's whitelist is off. arbitrator is the arbitrator stored on the intent, zero when none.\\n    event IntentSignaled(\\n        bytes32 indexed intentHash,\\n        address indexed escrow,\\n        uint256 indexed depositId,\\n        bytes32 paymentMethod,\\n        address owner,\\n        address to,\\n        uint256 amount,\\n        bytes32 fiatCurrency,\\n        uint256 conversionRate,\\n        uint256 timestamp,\\n        bytes32 groupId,\\n        address arbitrator\\n    );\\n\\n    event IntentPruned(\\n        bytes32 indexed intentHash\\n    );\\n\\n    event IntentFulfilled(\\n        bytes32 indexed intentHash,\\n        address indexed fundsTransferredTo,\\n        uint256 amount,\\n        address releasedBy                          // Depositor or arbitrator for a manual release; zero for a verified payment\\n    );\\n\\n    event IntentReferralFeeDistributed(\\n        bytes32 indexed intentHash,\\n        address indexed feeRecipient,\\n        uint256 feeAmount\\n    );\\n    event IntentManagerFeeSnapshotted(bytes32 indexed intentHash, address indexed feeRecipient, uint256 fee);\\n    event SettlementPolicyUpdated(address indexed previousPolicy, address indexed newPolicy);\\n    event SignalPolicyUpdated(address indexed previousPolicy, address indexed newPolicy);\\n\\n    event EscrowRegistryUpdated(address indexed escrowRegistry);\\n\\n    event ProtocolFeeUpdated(uint256 protocolFee);\\n    event ProtocolFeeRecipientUpdated(address indexed protocolFeeRecipient);\\n\\n    /* ============ Standardized Custom Errors ============ */\\n\\n    // Zero value errors\\n    error ZeroAddress();\\n\\n    // Authorization errors\\n    error UnauthorizedCaller(address caller, address authorized);\\n\\n    // Not found errors\\n    error IntentNotFound(bytes32 intentHash);\\n    error PaymentMethodDoesNotExist(bytes32 paymentMethod);\\n    error PaymentMethodNotSupported(bytes32 paymentMethod);\\n    error CurrencyNotSupported(bytes32 paymentMethod, bytes32 currency);\\n\\n    // Whitelist errors\\n    error EscrowNotWhitelisted(address escrow);\\n\\n    // Amount and fee errors\\n    error FeeExceedsMaximum(uint256 fee, uint256 maximum);\\n    error RateBelowMinimum(uint256 rate, uint256 minRate);\\n    error PartialReleaseRequiresArbitrator(uint256 releaseAmount, uint256 intentAmount);\\n\\n    // Verification errors\\n    error PaymentVerificationFailed();\\n    error HashMismatch(bytes32 expected, bytes32 actual);\\n\\n    /* ============ View Functions ============ */\\n\\n    function getIntent(bytes32 intentHash) external view returns (Intent memory);\\n    function getAccountIntents(address account) external view returns (bytes32[] memory);\\n    function settlementPolicy() external view returns (IIntentSettlementPolicy);\\n    function signalPolicy() external view returns (IIntentSignalPolicy);\\n\\n    /* ============ External Functions for Users ============ */\\n\\n    /// @notice Signals an intent and locks its escrow funds; a set signal policy must accept it.\\n    function signalIntent(SignalIntentParams calldata params) external;\\n\\n    /// @notice Sets the signal policy that validates every later signal; zero disables signal checks.\\n    function setSignalPolicy(IIntentSignalPolicy policy) external;\\n\\n    /// @notice Sets the settlement policy applied to every later settlement; zero disables protection.\\n    function setSettlementPolicy(IIntentSettlementPolicy policy) external;\\n\\n    /// @notice Cancels an intent as its owner or arbitrator and unlocks its funds.\\n    function cancelIntent(bytes32 intentHash) external;\\n\\n    /// @notice Verifies payment and settles immediately or defers the net payout.\\n    /// @dev Forwards the signed settlement data to the current settlement policy.\\n    function fulfillIntent(FulfillIntentParams calldata params) external;\\n\\n    /// @notice Manually settles an intent: in full as its depositor, or any part as its arbitrator.\\n    function releaseFundsToPayer(bytes32 intentHash, uint256 releaseAmount) external;\\n\\n    /// @notice Extends an intent's expiry for free as its arbitrator; the escrow must let this orchestrator extend.\\n    function extendIntent(bytes32 intentHash, uint256 additionalTime) external;\\n\\n    /* ============ External Functions for Escrow ============ */\\n\\n    /// @notice Prunes intents belonging to the calling escrow.\\n    function pruneIntents(bytes32[] calldata intentIds) external;\\n\\n    /* ============ External Functions for Anyone ============ */\\n\\n    /// @notice Prunes intents no longer present on their escrow.\\n    function cleanupOrphanedIntents(bytes32[] calldata intentHashes) external;\\n}\\n\",\"keccak256\":\"0x19b39307805f019e4bd38a08b7bc8456f4c861ae4ddad81b568f22ff58349f4d\",\"license\":\"MIT\"},\"contracts/interfaces/IPaymentVerifierV2.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\ninterface IPaymentVerifierV2 {\\n    struct VerifyPaymentData {\\n        bytes32 intentHash;                     // The hash of the intent being fulfilled\\n        bytes paymentProof;                     // Payment proof\\n        bytes data;                             // Additional data provided by the taker\\n    }\\n\\n    struct PaymentDetails {\\n        bytes32 method;           // Payment method hash (e.g., \\\"venmo\\\", \\\"paypal\\\", \\\"wise\\\")\\n        bytes32 payeeId;          // Payment recipient ID (hashed payee details to preserve privacy)\\n        uint256 amount;           // Payment amount in smallest currency unit (i.e. cents)\\n        bytes32 currency;         // Payment currency hash (e.g., \\\"USD\\\", \\\"EUR\\\")\\n        uint256 timestamp;        // Payment timestamp in UTC in milliseconds\\n        bytes32 paymentId;        // Hashed payment identifier from the service (e.g. hashed venmo payment ID to preserve privacy)\\n    }\\n\\n    struct IntentSnapshot {\\n        bytes32 intentHash;\\n        uint256 amount;\\n        bytes32 paymentMethod;\\n        bytes32 fiatCurrency;\\n        bytes32 payeeDetails;\\n        uint256 conversionRate;\\n        uint256 signalTimestamp;\\n        uint256 timestampBuffer;\\n        bytes32 payerCommitmentHash;  // keccak256 of the O4 intent's payer commitment, zero if empty; the attestor checked the payer\\n        address owner;                // Intent owner, i.e. the signaler; settlement data may depend on it (e.g. a relayer's zero window)\\n    }\\n\\n    /// @dev Fully static so OrchestratorV3 can keep reading the V1 three-word prefix.\\n    struct PaymentVerificationResultV2 {\\n        bool success;\\n        bytes32 intentHash;\\n        uint256 releaseAmount;\\n        uint256 attestedReleaseAmount; // Signed release amount before the intent cap.\\n        PaymentDetails payment;\\n        IntentSnapshot intent;\\n    }\\n\\n    /// @notice Verifies a payment and returns all verified fields plus the signed, uninterpreted settlement data.\\n    function verifyPayment(VerifyPaymentData calldata _verifyPaymentData)\\n        external\\n        returns (PaymentVerificationResultV2 memory result, bytes memory settlementData);\\n}\\n\",\"keccak256\":\"0x66b8798fc216a593f4c900ab0f1dc07532809214d961d5bbd1d4fac7e34ef05e\",\"license\":\"MIT\"},\"contracts/interfaces/IPaymentVerifierV3.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\nimport { IAttestationVerifier } from \\\"./IAttestationVerifier.sol\\\";\\nimport { IPaymentVerifierV2 } from \\\"./IPaymentVerifierV2.sol\\\";\\n\\n/**\\n * @notice Verifies attestation-service payment proofs: at fulfilment for the orchestrator, and later, for anyone, as\\n * a fresh proof of an already fulfilled order's payment.\\n */\\ninterface IPaymentVerifierV3 is IPaymentVerifierV2 {\\n    event HeldAttestationVerifierUpdated(address indexed oldVerifier, address indexed newVerifier);\\n\\n    /// @notice Verifier for fresh proofs of fulfilled orders. Any key it trusts can end holds early.\\n    function heldAttestationVerifier() external view returns (IAttestationVerifier);\\n\\n    /**\\n     * @notice Verifies a signed proof of an already fulfilled order's payment and binds the proof's\\n     * nullifiers to that order. Anyone may call it. The proof is signed as\\n     * `HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)`, never as a fulfilment's\\n     * `PaymentAttestation`, under the same domain.\\n     * @dev The last nullifier must already be bound to `intentHash` by that order's fulfilment or an earlier held proof\\n     * of the same order. Every binding traces back to fulfilment. An unfulfilled intent has no bound nullifier to use.\\n     * The attestation service anchors on the order's day-0 evidence nullifier, which commits to the fulfilled terms.\\n     * Other nullifiers are bound now. A binding to another intent reverts. Repeating a proof preserves the bindings.\\n     * Reverts unless the proof verifies for `intentHash`, so a returned result is always a success for that intent.\\n     * `data` is ignored.\\n     * @param _verifyPaymentData The fulfilled intent and the fresh payment proof.\\n     * @return result Verified fields; the release amount is capped at the signed snapshot's intent amount.\\n     * @return settlementData Signed settlement data, returned uninterpreted.\\n     */\\n    function verifyHeldPayment(VerifyPaymentData calldata _verifyPaymentData)\\n        external\\n        returns (PaymentVerificationResultV2 memory result, bytes memory settlementData);\\n}\\n\",\"keccak256\":\"0x2ebf4d088bd8fdb2fd8ac46523575f35cdead01065a98338c5d6c6bc15edf90c\",\"license\":\"MIT\"},\"contracts/interfaces/IReferralFee.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.18;\\n\\ninterface IReferralFee {\\n    struct ReferralFee {\\n        address recipient;\\n        uint256 fee;\\n    }\\n\\n    error ReferralFeeExceedsMaximum(uint256 totalFee, uint256 maximum);\\n    error ReferralFeeCountExceedsMaximum(uint256 count, uint256 maximum);\\n    error DuplicateReferralFeeRecipient(address recipient);\\n    error InvalidReferralFeeConfiguration();\\n}\\n\",\"keccak256\":\"0x117db0f8a3b705230a4139323f80dc534470d2c1a3a08364750ad0f9039ed1a5\",\"license\":\"MIT\"},\"contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\nimport { Ownable } from \\\"@openzeppelin/contracts/access/Ownable.sol\\\";\\nimport { Bytes32ArrayUtils } from \\\"../external/Bytes32ArrayUtils.sol\\\";\\nimport { IAttestationVerifier } from \\\"../interfaces/IAttestationVerifier.sol\\\";\\nimport { INullifierRegistryV2 } from \\\"../interfaces/INullifierRegistryV2.sol\\\";\\nimport { IOrchestratorRegistry } from \\\"../interfaces/IOrchestratorRegistry.sol\\\";\\n\\n/**\\n * @title BaseUnifiedPaymentVerifierV3\\n * @notice Base contract for unified payment verification that manages configuration for multiple payment methods.\\n *\\n * This contract handles:\\n * - Supported payment methods\\n * - Attestation verification through pluggable attestation verifiers\\n *\\n * @dev This is an abstract contract that must be inherited by concrete implementations.\\n *      It replaces the previous BaseReclaimVerifier with a more flexible architecture.\\n */\\nabstract contract BaseUnifiedPaymentVerifierV3 is Ownable {\\n\\n    using Bytes32ArrayUtils for bytes32[];\\n\\n    /* ============ Constants ============ */\\n\\n    uint256 internal constant PRECISE_UNIT = 1e18;\\n\\n    /* ============ Events ============ */\\n\\n    event PaymentMethodAdded(bytes32 indexed paymentMethod);\\n    event PaymentMethodRemoved(bytes32 indexed paymentMethod);\\n    event AttestationVerifierUpdated(address indexed oldVerifier, address indexed newVerifier);\\n    /* ============ State Variables ============ */\\n\\n    IOrchestratorRegistry public immutable orchestratorRegistry;\\n    INullifierRegistryV2 public immutable nullifierRegistry;\\n    IAttestationVerifier public attestationVerifier;\\n\\n    bytes32[] public paymentMethods;\\n    mapping(bytes32 => bool) public isPaymentMethod;\\n\\n    /* ============ Modifiers ============ */\\n\\n    /**\\n     * Modifier to ensure only an authorized orchestrator can call.\\n     */\\n    modifier onlyOrchestrator() {\\n        require(orchestratorRegistry.isOrchestrator(msg.sender), \\\"Only orchestrator can call\\\");\\n        _;\\n    }\\n\\n    /* ============ Constructor ============ */\\n\\n    /**\\n     * @notice Initializes base payment verifier\\n     * @param _orchestratorRegistry The orchestrator registry contract that authorizes orchestrators\\n     * @param _nullifierRegistry The nullifier registry contract that will be used to prevent double-spends\\n     * @param _attestationVerifier The attestation verifier contract that will be used to verify attestation by the\\n     * offchain / ZK attestation service\\n     */\\n    constructor(\\n        IOrchestratorRegistry _orchestratorRegistry,\\n        INullifierRegistryV2 _nullifierRegistry,\\n        IAttestationVerifier _attestationVerifier\\n    ) Ownable() {\\n        require(address(_orchestratorRegistry).code.length != 0, \\\"UPV: Invalid orchestrator registry\\\");\\n        require(address(_nullifierRegistry).code.length != 0, \\\"UPV: Invalid nullifier registry\\\");\\n        require(address(_attestationVerifier).code.length != 0, \\\"UPV: Invalid attestation verifier\\\");\\n        orchestratorRegistry = _orchestratorRegistry;\\n        nullifierRegistry = _nullifierRegistry;\\n        attestationVerifier = _attestationVerifier;\\n    }\\n\\n    /* ============ External Functions ============ */\\n\\n    /**\\n     * ONLY OWNER: Adds a new payment method with timestamp buffer\\n     * @param _paymentMethod The payment method hash; Hash the payment method name in lowercase\\n     */\\n    function addPaymentMethod(bytes32 _paymentMethod) external onlyOwner {\\n        require(!isPaymentMethod[_paymentMethod], \\\"UPV: Payment method already exists\\\");\\n\\n        isPaymentMethod[_paymentMethod] = true;\\n        paymentMethods.push(_paymentMethod);\\n\\n        emit PaymentMethodAdded(_paymentMethod);\\n    }\\n\\n    /**\\n     * ONLY OWNER: Removes a payment method and associated configuration\\n     * @param _paymentMethod The payment method to remove\\n     */\\n    function removePaymentMethod(bytes32 _paymentMethod) external onlyOwner {\\n        require(isPaymentMethod[_paymentMethod], \\\"UPV: Payment method does not exist\\\");\\n\\n        delete isPaymentMethod[_paymentMethod];\\n        paymentMethods.removeStorage(_paymentMethod);\\n\\n        emit PaymentMethodRemoved(_paymentMethod);\\n    }\\n\\n    /**\\n     * @notice Updates the attestation verifier contract\\n     * @param _newVerifier The new attestation verifier address\\n     */\\n    function setAttestationVerifier(address _newVerifier) external onlyOwner {\\n        address oldVerifier = address(attestationVerifier);\\n        require(_newVerifier.code.length != 0, \\\"UPV: Invalid attestation verifier\\\");\\n        require(_newVerifier != oldVerifier, \\\"UPV: Same verifier\\\");\\n\\n        attestationVerifier = IAttestationVerifier(_newVerifier);\\n        emit AttestationVerifierUpdated(oldVerifier, _newVerifier);\\n    }\\n\\n    /* ============ View Functions ============ */\\n\\n    function getPaymentMethods() external view returns (bytes32[] memory) {\\n        return paymentMethods;\\n    }\\n\\n    /* ============ Internal Functions ============ */\\n\\n    /**\\n     * Validates and adds a nullifier to prevent double-spending\\n     * @param _nullifier The nullifier to add\\n     */\\n    function _validateAndAddNullifier(bytes32 _nullifier, bytes32 _intentHash) internal {\\n        require(!nullifierRegistry.isNullified(_nullifier), \\\"Nullifier has already been used\\\");\\n        nullifierRegistry.addNullifier(_nullifier, _intentHash);\\n    }\\n}\\n\",\"keccak256\":\"0x48f8e3075f0482bdd6ed37979c447d7ee004ace55ede349e23c7c23c4740bac6\",\"license\":\"MIT\"},\"contracts/unifiedVerifier/PaymentVerifier.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.18;\\n\\nimport { BaseUnifiedPaymentVerifierV3 } from \\\"./BaseUnifiedPaymentVerifierV3.sol\\\";\\nimport { INullifierRegistryV2 } from \\\"../interfaces/INullifierRegistryV2.sol\\\";\\nimport { IAttestationVerifier } from \\\"../interfaces/IAttestationVerifier.sol\\\";\\nimport { ERC165Checker } from \\\"@openzeppelin/contracts/utils/introspection/ERC165Checker.sol\\\";\\nimport { IOrchestratorV4 } from \\\"../interfaces/IOrchestratorV4.sol\\\";\\nimport { IOrchestratorRegistry } from \\\"../interfaces/IOrchestratorRegistry.sol\\\";\\nimport { IPaymentVerifierV2 } from \\\"../interfaces/IPaymentVerifierV2.sol\\\";\\nimport { IPaymentVerifierV3 } from \\\"../interfaces/IPaymentVerifierV3.sol\\\";\\n\\n/**\\n * @title PaymentVerifier\\n * @notice Preserves V5 payment verification for OrchestratorV4 and consumes every nullifier the attestation signs for a payment, so\\n * two proofs of the same transfer that share a nullifier cannot both settle.\\n * @dev attestation.data is `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`,\\n * signed under this deployment's EIP-712 domain. settlementData is opaque here and to OrchestratorV4; the\\n * settlement policy decodes it.\\n * @dev The attestation service derives the nullifiers and owns what they mean. It must scope each one to its\\n * payment method, keep the derivation of every existing identifier kind unchanged so settled payments stay\\n * spent, and give every proof route for a transfer a common nullifier. This contract does not hash or interpret\\n * them. `PaymentDetails.paymentId` is the receipt's identifier only; replay protection rests on the nullifiers.\\n */\\ncontract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {\\n\\n    /* ============ Constants ============ */\\n\\n    // Max timestamp buffer\\n    uint256 private constant MAX_TIMESTAMP_BUFFER = 48 * 60 * 60 * 1000; // 48 hours\\n\\n    // EIP-712 Domain Separator\\n    bytes32 private constant DOMAIN_TYPEHASH = keccak256(\\n        \\\"EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)\\\"\\n    );\\n\\n    // EIP-712 Type Hash for PaymentAttestation\\n    bytes32 private constant PAYMENT_ATTESTATION_TYPEHASH = keccak256(\\n        \\\"PaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)\\\"\\n    );\\n\\n    /// @dev Held proofs sign their own type, so a fulfilment proof, whose snapshot only a live intent checks, can never\\n    /// pass as one, and a held proof can never fulfil.\\n    bytes32 private constant HELD_PAYMENT_ATTESTATION_TYPEHASH = keccak256(\\n        \\\"HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)\\\"\\n    );\\n\\n    /* ============ State Variables ============ */\\n\\n    // EIP-712 Domain Separator (computed once at deployment)\\n    bytes32 public immutable DOMAIN_SEPARATOR;\\n\\n    /// @inheritdoc IPaymentVerifierV3\\n    IAttestationVerifier public override heldAttestationVerifier;\\n\\n    /* ============ Events ============ */\\n\\n    /**\\n     * @notice Capture and emit payment details for offchain reconciliation\\n     */\\n    event PaymentVerified(\\n        bytes32 indexed intentHash,\\n        bytes32 indexed method,\\n        bytes32 indexed currency,\\n        uint256 amount,\\n        uint256 timestamp,\\n        bytes32 paymentId,\\n        bytes32 payeeId\\n    );\\n\\n    /* ============ Structs ============ */\\n\\n    struct PaymentAttestation {\\n        bytes32 intentHash;       // Binds the payment to the intent on Orchestrator\\n        uint256 releaseAmount;    // Final token amount to release on-chain after FX\\n        bytes32 dataHash;         // Hash of the additional data to verify integrity\\n        bytes[] signatures;       // Array of signatures from witnesses\\n        bytes data;               // Data for verification\\n        bytes metadata;           // Additional metadata; isn't signed by the witnesses\\n    }\\n\\n    /* ============ Constructor ============ */\\n\\n    /**\\n     * @dev `_nullifierRegistry` is a NullifierRegistryV3, declared through the V2 interface the shared base uses.\\n     * The base calls only `isNullified` and `addNullifier`, which V3 exposes with the same signatures; the\\n     * V2-only views do not exist there. Held proofs also read V3 bindings through `intentHashByNullifier`.\\n     */\\n    constructor(\\n        IOrchestratorRegistry _orchestratorRegistry,\\n        INullifierRegistryV2 _nullifierRegistry,\\n        IAttestationVerifier _attestationVerifier,\\n        IAttestationVerifier _heldAttestationVerifier\\n    ) BaseUnifiedPaymentVerifierV3(\\n        _orchestratorRegistry,\\n        _nullifierRegistry,\\n        _attestationVerifier\\n    ) {\\n        require(address(_heldAttestationVerifier).code.length != 0, \\\"UPV: Invalid held attestation verifier\\\");\\n        heldAttestationVerifier = _heldAttestationVerifier;\\n\\n        // Compute EIP-712 domain separator\\n        DOMAIN_SEPARATOR = keccak256(\\n            abi.encode(\\n                DOMAIN_TYPEHASH,\\n                keccak256(bytes(\\\"UnifiedPaymentVerifier\\\")), // name\\n                keccak256(bytes(\\\"1\\\")),                      // version\\n                block.chainid,                              // chainId\\n                address(this)                               // verifyingContract\\n            )\\n        );\\n    }\\n\\n    /* ============ External Functions ============ */\\n\\n    /**\\n     * ONLY ORCHESTRATOR: Verifies a standardized payment attestation generated by the attestation service.\\n     * NOTE: This contract has write permissions on nullifier registry, and nullifies the payment after verification.\\n     * Hence only Orchestrator can call this function to prevent griefing.\\n     *\\n     * @param _verifyPaymentData Payment proof and intent details required for verification\\n     * @return result Fully static verified result with the V1 three-word prefix and uncapped attested amount\\n     * @return settlementData Signed settlement data, returned uninterpreted\\n     * @dev Ensure the orchestrator verifies the intent exists before calling this function\\n     */\\n    function verifyPayment(\\n        IPaymentVerifierV2.VerifyPaymentData calldata _verifyPaymentData\\n    )\\n        external\\n        override\\n        onlyOrchestrator()\\n        returns (IPaymentVerifierV2.PaymentVerificationResultV2 memory result, bytes memory settlementData)\\n    {\\n        PaymentAttestation memory attestation = _decodeAttestation(_verifyPaymentData);\\n\\n        PaymentDetails memory paymentDetails;\\n        IntentSnapshot memory intentSnapshot;\\n        bytes32[] memory nullifiers;\\n        (paymentDetails, intentSnapshot, settlementData, nullifiers) = _decodeAttestationPayload(attestation.data);\\n        _validatePaymentFields(paymentDetails, intentSnapshot, nullifiers);\\n\\n        _validateIntentSnapshot(_verifyPaymentData.intentHash, intentSnapshot);\\n\\n        bool isValid = _verifyAttestation(attestation, attestationVerifier, PAYMENT_ATTESTATION_TYPEHASH);\\n        require(isValid, \\\"UPV: Invalid attestation\\\");\\n\\n        // Nullify the payment to prevent double-spending\\n        _nullifyPayment(nullifiers, attestation.intentHash);\\n\\n        _emitPaymentDetails(attestation.intentHash, paymentDetails);\\n\\n        uint256 releaseAmount = _calculateReleaseAmount(attestation.releaseAmount, intentSnapshot.amount);\\n        result = IPaymentVerifierV2.PaymentVerificationResultV2({\\n            success: true,\\n            intentHash: attestation.intentHash,\\n            releaseAmount: releaseAmount,\\n            attestedReleaseAmount: attestation.releaseAmount,\\n            payment: paymentDetails,\\n            intent: intentSnapshot\\n        });\\n    }\\n\\n    /// @inheritdoc IPaymentVerifierV3\\n    function verifyHeldPayment(VerifyPaymentData calldata _verifyPaymentData)\\n        external\\n        override\\n        returns (PaymentVerificationResultV2 memory result, bytes memory settlementData)\\n    {\\n        require(_verifyPaymentData.intentHash != bytes32(0), \\\"UPV: Invalid intent hash\\\");\\n        PaymentAttestation memory attestation = _decodeAttestation(_verifyPaymentData);\\n        bytes32[] memory nullifiers;\\n        (result.payment, result.intent, settlementData, nullifiers) = _decodeAttestationPayload(attestation.data);\\n        _validatePaymentFields(result.payment, result.intent, nullifiers);\\n        require(result.intent.intentHash == _verifyPaymentData.intentHash, \\\"UPV: Snapshot hash mismatch\\\");\\n\\n        bool isValid = _verifyAttestation(attestation, heldAttestationVerifier, HELD_PAYMENT_ATTESTATION_TYPEHASH);\\n        require(isValid, \\\"UPV: Invalid attestation\\\");\\n        _bindToFulfilledIntent(nullifiers, attestation.intentHash);\\n\\n        result.success = true;\\n        result.intentHash = attestation.intentHash;\\n        result.releaseAmount = _calculateReleaseAmount(attestation.releaseAmount, result.intent.amount);\\n        result.attestedReleaseAmount = attestation.releaseAmount;\\n    }\\n\\n    /**\\n     * ONLY OWNER: Replaces the verifier for held proofs, for example to trust fewer keys than fulfilment: a key it\\n     * trusts can end holds early.\\n     * @param _newVerifier New deployed attestation verifier.\\n     */\\n    function setHeldAttestationVerifier(address _newVerifier) external onlyOwner {\\n        address oldVerifier = address(heldAttestationVerifier);\\n        require(_newVerifier.code.length != 0, \\\"UPV: Invalid held attestation verifier\\\");\\n        require(_newVerifier != oldVerifier, \\\"UPV: Same verifier\\\");\\n\\n        heldAttestationVerifier = IAttestationVerifier(_newVerifier);\\n        emit HeldAttestationVerifierUpdated(oldVerifier, _newVerifier);\\n    }\\n\\n    /* ============ Internal Functions ============ */\\n\\n    function _decodeAttestation(IPaymentVerifierV2.VerifyPaymentData calldata _verifyPaymentData)\\n        internal pure returns (PaymentAttestation memory attestation)\\n    {\\n        attestation = abi.decode(_verifyPaymentData.paymentProof, (PaymentAttestation));\\n        require(attestation.intentHash == _verifyPaymentData.intentHash, \\\"UPV: Attestation hash mismatch\\\");\\n        require(attestation.releaseAmount != 0, \\\"UPV: Invalid release amount\\\");\\n    }\\n\\n    function _decodeAttestationPayload(bytes memory paymentData)\\n        internal\\n        pure\\n        returns (\\n            PaymentDetails memory paymentDetails,\\n            IntentSnapshot memory intentSnapshot,\\n            bytes memory settlementData,\\n            bytes32[] memory nullifiers\\n        )\\n    {\\n        (paymentDetails, intentSnapshot, settlementData, nullifiers) =\\n            abi.decode(paymentData, (PaymentDetails, IntentSnapshot, bytes, bytes32[]));\\n    }\\n\\n    function _validatePaymentFields(\\n        PaymentDetails memory paymentDetails,\\n        IntentSnapshot memory intentSnapshot,\\n        bytes32[] memory nullifiers\\n    ) internal view {\\n        require(isPaymentMethod[paymentDetails.method], \\\"UPV: Invalid payment method\\\");\\n        require(paymentDetails.method == intentSnapshot.paymentMethod, \\\"UPV: Payment method mismatch\\\");\\n        require(paymentDetails.paymentId != bytes32(0), \\\"UPV: Invalid payment ID\\\");\\n        require(paymentDetails.amount != 0, \\\"UPV: Invalid payment amount\\\");\\n        require(paymentDetails.currency != bytes32(0), \\\"UPV: Invalid payment currency\\\");\\n        require(nullifiers.length != 0, \\\"UPV: No nullifiers\\\");\\n    }\\n\\n    /**\\n     * Verifies the EIP-712 attestation using the attestation verifier. Also verifies the integrity of the\\n     * verify payment data using the data hash attached to the attestation.\\n     */\\n    function _verifyAttestation(\\n        PaymentAttestation memory attestation,\\n        IAttestationVerifier verifier,\\n        bytes32 typehash\\n    ) internal view returns (bool) {\\n        bytes32 structHash = keccak256(\\n            abi.encode(\\n                typehash,\\n                attestation.intentHash,\\n                attestation.releaseAmount,\\n                attestation.dataHash\\n            )\\n        );\\n\\n        bytes32 digest = keccak256(\\n            abi.encodePacked(\\n                \\\"\\\\x19\\\\x01\\\",\\n                DOMAIN_SEPARATOR,\\n                structHash\\n            )\\n        );\\n\\n        // Verify data integrity - the data hash must match what was signed\\n        require(\\n            keccak256(attestation.data) == attestation.dataHash,\\n            \\\"UPV: Data hash mismatch\\\"\\n        );\\n\\n        bool isValid = verifier.verify(\\n            digest,\\n            attestation.signatures,\\n            attestation.data\\n        );\\n\\n        return isValid;\\n    }\\n\\n    /**\\n     * Reads intent data from the Orchestrator and checks them against the intent data provided by the\\n     * attestation verifier.\\n     */\\n    function _validateIntentSnapshot(\\n        bytes32 intentHash,\\n        IntentSnapshot memory snapshot\\n    ) internal view {\\n        require(snapshot.intentHash == intentHash, \\\"UPV: Snapshot hash mismatch\\\");\\n\\n        if (ERC165Checker.supportsInterface(msg.sender, type(IOrchestratorV4).interfaceId)) {\\n            IOrchestratorV4.Intent memory intentV4 = IOrchestratorV4(msg.sender).getIntent(intentHash);\\n            _validateSnapshotAgainstIntent(\\n                snapshot,\\n                intentV4.payeeId,\\n                intentV4.amount,\\n                intentV4.paymentMethod,\\n                intentV4.fiatCurrency,\\n                intentV4.conversionRate,\\n                intentV4.timestamp,\\n                intentV4.payerCommitment.length == 0 ? bytes32(0) : keccak256(intentV4.payerCommitment),\\n                intentV4.owner\\n            );\\n        } else {\\n            revert(\\\"UPV: Unsupported orchestrator\\\");\\n        }\\n\\n        require(snapshot.timestampBuffer <= MAX_TIMESTAMP_BUFFER, \\\"UPV: Snapshot timestamp buffer exceeds maximum\\\");\\n    }\\n\\n    function _validateSnapshotAgainstIntent(\\n        IntentSnapshot memory snapshot,\\n        bytes32 payeeId,\\n        uint256 amount,\\n        bytes32 paymentMethod,\\n        bytes32 fiatCurrency,\\n        uint256 conversionRate,\\n        uint256 signalTimestamp,\\n        bytes32 payerCommitmentHash,\\n        address intentOwner\\n    ) internal pure {\\n        require(snapshot.payeeDetails == payeeId, \\\"UPV: Snapshot payee mismatch\\\");\\n        require(snapshot.amount == amount, \\\"UPV: Snapshot amount mismatch\\\");\\n        require(snapshot.paymentMethod == paymentMethod, \\\"UPV: Snapshot method mismatch\\\");\\n        require(snapshot.fiatCurrency == fiatCurrency, \\\"UPV: Snapshot currency mismatch\\\");\\n        require(snapshot.conversionRate == conversionRate, \\\"UPV: Snapshot rate mismatch\\\");\\n        require(snapshot.signalTimestamp == signalTimestamp, \\\"UPV: Snapshot timestamp mismatch\\\");\\n        require(snapshot.payerCommitmentHash == payerCommitmentHash, \\\"UPV: Snapshot payer commitment mismatch\\\");\\n        require(snapshot.owner == intentOwner, \\\"UPV: Snapshot owner mismatch\\\");\\n    }\\n\\n    /**\\n     * Nullifies a payment to prevent double-spending\\n     * @dev Consumes every signed nullifier for the intent. One spent or repeated nullifier reverts the whole\\n     * settlement, so no nullifier of a rejected payment is consumed.\\n     */\\n    function _nullifyPayment(bytes32[] memory nullifiers, bytes32 intentHash) internal {\\n        for (uint256 i = 0; i < nullifiers.length; i++) {\\n            _validateAndAddNullifier(nullifiers[i], intentHash);\\n        }\\n    }\\n\\n    /// @dev The final signed nullifier must already be bound to this intent. The attestation service makes it\\n    /// the order's day-0 evidence nullifier.\\n    function _bindToFulfilledIntent(bytes32[] memory _nullifiers, bytes32 _intentHash) internal {\\n        uint256 anchor = _nullifiers.length - 1;\\n        require(nullifierRegistry.intentHashByNullifier(_nullifiers[anchor]) == _intentHash, \\\"UPV: Intent not fulfilled\\\");\\n\\n        for (uint256 i = 0; i < anchor; i++) {\\n            if (nullifierRegistry.intentHashByNullifier(_nullifiers[i]) != _intentHash) {\\n                _validateAndAddNullifier(_nullifiers[i], _intentHash);\\n            }\\n        }\\n    }\\n\\n    /**\\n     * Calculates the release amount for an intent by capping the release amount to the intent amount\\n     */\\n    function _calculateReleaseAmount(uint256 releaseAmount, uint256 intentAmount) internal pure returns (uint256) {\\n        if (releaseAmount > intentAmount) {\\n            return intentAmount;\\n        }\\n        return releaseAmount;\\n    }\\n\\n    /**\\n     * Emits the payment details for offchain reconciliation\\n     */\\n    function _emitPaymentDetails(bytes32 intentHash, PaymentDetails memory paymentDetails) internal {\\n        emit PaymentVerified(\\n            intentHash,                 // Tie the payment details to the intent hash\\n            paymentDetails.method,\\n            paymentDetails.currency,\\n            paymentDetails.amount,\\n            paymentDetails.timestamp,\\n            paymentDetails.paymentId,\\n            paymentDetails.payeeId\\n        );\\n    }\\n}\\n\",\"keccak256\":\"0xd3f4b65c271ca9d17e5f5a6a64b593a8cb7e42ea09977f5becab3725579fdd16\",\"license\":\"MIT\"}},\"version\":1}",
+  "bytecode": "0x60e03462000347576001600160401b0390601f620029a538819003918201601f19168301929190848411838510176200034c57816080928492604096875283398101031262000347578051916001600160a01b0380841690818503620003475760209384810151958287169687810362000347576200008e6060620000868886016200037e565b94016200037e565b92600098895460018060a01b03199733898316178c558951918c7f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08a3393169180a33b15620002fa57503b15620002b657841691823b15620002685760805260a0528360015416176001551690813b156200021557600454161760045560168282516200011b8162000362565b828152017f556e69666965645061796d656e74566572696669657200000000000000000000815220926001838351620001548162000362565b82815201603160f81b8152208251938401947f8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f86528385015260608401524660808401523060a084015260a0835260c08301948386109086111762000201575083905251902060c05261261190816200039482396080518181816102d001526105ac015260a0518181816109cf01528181612300015261241a015260c05181818161049c0152611b170152f35b634e487b7160e01b81526041600452602490fd5b825162461bcd60e51b815260048101859052602660248201527f5550563a20496e76616c69642068656c64206174746573746174696f6e2076656044820152653934b334b2b960d11b6064820152608490fd5b865162461bcd60e51b815260048101899052602160248201527f5550563a20496e76616c6964206174746573746174696f6e20766572696669656044820152603960f91b6064820152608490fd5b865162461bcd60e51b815260048101899052601f60248201527f5550563a20496e76616c6964206e756c6c6966696572207265676973747279006044820152606490fd5b62461bcd60e51b8152600481018a9052602260248201527f5550563a20496e76616c6964206f7263686573747261746f7220726567697374604482015261727960f01b6064820152608490fd5b600080fd5b634e487b7160e01b600052604160045260246000fd5b604081019081106001600160401b038211176200034c57604052565b51906001600160a01b0382168203620003475756fe6080604052600436101561001257600080fd5b60003560e01c80630ba207a214610127578063334c2ef3146101225780633644e5151461011d5780633992eaf6146101185780635e78590514610113578063715018a61461010e57806382f6f608146101095780638b90cdc9146101045780638da5cb5b146100ff5780638e3a4f34146100fa5780639072ec4e146100f5578063a1627cd0146100f0578063ae7cde75146100eb578063b4b3c5a0146100e6578063b870676c146100e1578063c8816c42146100dc5763f2fde38b146100d757600080fd5b610add565b6109fe565b6109b9565b610990565b610967565b6108c4565b610893565b6107cc565b6107a3565b610764565b61064a565b6105db565b610596565b6104bf565b610484565b6103a4565b61029e565b6003199060208183011261015d57600435916001600160401b03831161015d578260609203011261015d5760040190565b600080fd5b565b60005b8381106101775750506000910152565b8181015183820152602001610167565b906020916101a081518092818552858086019101610164565b601f01601f1916010190565b61028960a061029b949380511515845260208101516020850152604081015160408501526060810151606085015281608082015180516080870152602081015182870152604081015160c0870152606081015160e0870152608081015161010087015201516101208501520151610140830190805182526020808201519083015260408082015190830152606080820151908301526080808201519083015260a0808201519083015260c0808201519083015260e080820151908301526101008082015190830152610120908101516001600160a01b0316910152565b6102a090816102808201520190610187565b90565b3461015d576102ac3661012c565b6102b4610fcd565b5060405163d701dcbd60e01b81523360048201526020816024817f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165afa90811561039f57600091610371575b501561032c5761031890611089565b90610328604051928392836101ac565b0390f35b60405162461bcd60e51b815260206004820152601a60248201527f4f6e6c79206f7263686573747261746f722063616e2063616c6c0000000000006044820152606490fd5b610392915060203d8111610398575b61038a8183610d01565b81019061101d565b38610309565b503d610380565b611031565b3461015d57602036600319011261015d576004356103c0610ba4565b600090808252600360205260ff60408320541615610429576103f96103ef826000526003602052604060002090565b805460ff19169055565b61040281610d4c565b7f0c831f94d9f98b9753b9607b5f1d9b1758d364178abe6e854ee65e97519c57648280a280f35b60405162461bcd60e51b815260206004820152602260248201527f5550563a205061796d656e74206d6574686f6420646f6573206e6f74206578696044820152611cdd60f21b6064820152608490fd5b600091031261015d57565b3461015d57600036600319011261015d5760206040517f00000000000000000000000000000000000000000000000000000000000000008152f35b3461015d57602036600319011261015d576004356104db610ba4565b600090808252600360205260ff60408320541661054657610516610509826000526003602052604060002090565b805460ff19166001179055565b61051f81610c12565b7fa8b7ef1cdeb8ecb963885f69266685a6c19778bdbe18fd82fb494d536ae5ede88280a280f35b60405162461bcd60e51b815260206004820152602260248201527f5550563a205061796d656e74206d6574686f6420616c72656164792065786973604482015261747360f01b6064820152608490fd5b3461015d57600036600319011261015d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015d57600080600319360112610636576105f5610ba4565b80546001600160a01b03198116825581906001600160a01b03167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08280a380f35b80fd5b6001600160a01b0381160361015d57565b3461015d57602036600319011261015d5760043561066781610639565b61066f610ba4565b6001546001600160a01b0390811691803b156106d557169061069381831415610eb0565b600180546001600160a01b0319166001600160a01b0384161790557f85c440731cd72afaddddb00cf34bebcc2b6d46def5a034a30baef899583e3d15600080a3005b60405162461bcd60e51b815260206004820152602160248201527f5550563a20496e76616c6964206174746573746174696f6e20766572696669656044820152603960f91b6064820152608490fd5b634e487b7160e01b600052603260045260246000fd5b60025481101561075f5760026000526000805160206125bc8339815191520190600090565b610724565b3461015d57602036600319011261015d5760043560025481101561015d5760209060026000526000805160206125bc8339815191520154604051908152f35b3461015d57600036600319011261015d576000546040516001600160a01b039091168152602090f35b3461015d5760206107dc3661012c565b60806108796107e9610fcd565b938361085f61082f61083861080b89983594610806861515611258565b611523565b93610818888601516116e7565b959280839c8894939f60a081019e8f52015261191f565b875151146112a4565b60045461085790610852906001600160a01b031685611a8b565b61103d565b82519061240d565b600185528051828601520191602083519151015190612550565b6040830152516060820152610328604051928392836101ac565b3461015d57602036600319011261015d576004356000526003602052602060ff604060002054166040519015158152f35b3461015d576000806003193601126106365760405180916002549081835260208093018092600283526000805160206125bc83398151915290835b8181106109535750505084610915910385610d01565b60405193838594850191818652518092526040850193925b82811061093c57505050500390f35b83518552869550938101939281019260010161092d565b8254845292860192600192830192016108ff565b3461015d57600036600319011261015d576004546040516001600160a01b039091168152602090f35b3461015d57600036600319011261015d576001546040516001600160a01b039091168152602090f35b3461015d57600036600319011261015d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015d57602036600319011261015d57600435610a1b81610639565b610a23610ba4565b6004546001600160a01b0390811691803b15610a89571690610a4781831415610eb0565b600480546001600160a01b0319166001600160a01b0384161790557f11472809416e5b68050a0a8a46ac374e44df59b0ccb4b5f6d61bebc4f37e2770600080a3005b60405162461bcd60e51b815260206004820152602660248201527f5550563a20496e76616c69642068656c64206174746573746174696f6e2076656044820152653934b334b2b960d11b6064820152608490fd5b3461015d57602036600319011261015d57600435610afa81610639565b610b02610ba4565b6001600160a01b039081168015610b5057600080546001600160a01b03198116831782559092167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08380a380f35b60405162461bcd60e51b815260206004820152602660248201527f4f776e61626c653a206e6577206f776e657220697320746865207a65726f206160448201526564647265737360d01b6064820152608490fd5b6000546001600160a01b03163303610bb857565b606460405162461bcd60e51b815260206004820152602060248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152fd5b634e487b7160e01b600052604160045260246000fd5b60025468010000000000000000811015610c4d57600181018060025581101561075f5760026000526000805160206125bc8339815191520155565b610bfc565b6002549081815260208091019160026000526000805160206125bc833981519152916000905b828210610c86575050505090565b835485529384019360019384019390910190610c78565b60c081019081106001600160401b03821117610c4d57604052565b604081019081106001600160401b03821117610c4d57604052565b6001600160401b038111610c4d57604052565b606081019081106001600160401b03821117610c4d57604052565b90601f801991011681019081106001600160401b03821117610c4d57604052565b634e487b7160e01b600052601160045260246000fd5b600019810191908211610d4757565b610d22565b610d6c90604051610d6781610d6081610c52565b0382610d01565b610e6c565b610dad5760405162461bcd60e51b8152602060048201526015602482015274313cba32b99999103737ba1034b71030b93930bc9760591b6044820152606490fd5b6002546000199190828101908111610d4757808203610e0b575b50506002548015610df55701610df0610ddf8261073a565b8154906000199060031b1b19169055565b600255565b634e487b7160e01b600052603160045260246000fd5b610e4291610e1b610e249261073a565b9290549161073a565b91909260031b1c9082549060031b91821b91600019901b1916179055565b3880610dc7565b6000198114610d475760010190565b805182101561075f5760209160051b010190565b9081519160005b838110610e87575050505060001990600090565b82610e928284610e58565b5114610ea657610ea190610e49565b610e73565b9250505090600190565b15610eb757565b60405162461bcd60e51b81526020600482015260126024820152712aa82b1d1029b0b6b2903b32b934b334b2b960711b6044820152606490fd5b6040519061016282610c9d565b6040519061014082018281106001600160401b03821117610c4d57604052565b604051906101c082018281106001600160401b03821117610c4d57604052565b60405190610f4b82610c9d565b8160a06000918281528260208201528260408201528260608201528260808201520152565b6040519061014082018281106001600160401b03821117610c4d57604052816101206000918281528260208201528260408201528260608201528260808201528260a08201528260c08201528260e0820152826101008201520152565b60405190610fda82610c9d565b8160008152600060208201526000604082015260006060820152610ffc610f3e565b608082015260a061100b610f70565b910152565b5190811515820361015d57565b9081602091031261015d5761029b90611010565b6040513d6000823e3d90fd5b1561104457565b60405162461bcd60e51b815260206004820152601860248201527f5550563a20496e76616c6964206174746573746174696f6e00000000000000006044820152606490fd5b61109281611523565b61109a610f3e565b506110a3610f70565b506110b160808201516116e7565b90929192946110c182858561191f565b35906110cf828551146112a4565b6110d833611e2a565b156112135760405163789e235560e11b81526004810192909252600082602481335afa91821561039f5761119a92611164916000916111f2575b5061012081015190608081015160c082015160e08301516101008401519160a085015193610160860151805180156000146111e457505061115d6000965b516001600160a01b031690565b968c612185565b611178630a4cb80060e08601511115611dc7565b60015461119290610852906001600160a01b031687611bcd565b84519061225f565b6111a5818451612561565b60208301516111b8602084015182612550565b9351936111c3610ef1565b6001815294602086015260408501526060840152608083015260a082015291565b602061115d92012096611150565b61120d913d8091833e6112058183610d01565b810190611cbc565b38611112565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20556e737570706f72746564206f7263686573747261746f720000006044820152606490fd5b1561125f57565b60405162461bcd60e51b815260206004820152601860248201527f5550563a20496e76616c696420696e74656e74206861736800000000000000006044820152606490fd5b156112ab57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20536e617073686f742068617368206d69736d6174636800000000006044820152606490fd5b6001600160401b038111610c4d5760051b60200190565b6001600160401b038111610c4d57601f01601f191660200190565b81601f8201121561015d5780359061133982611307565b926113476040519485610d01565b8284526020838301011161015d57816000926020809301838601378301015290565b9080601f8301121561015d57813590611381826112f0565b9261138f6040519485610d01565b828452602092838086019160051b8301019280841161015d57848301915b8483106113bd5750505050505090565b82356001600160401b03811161015d5786916113de84848094890101611322565b8152019201916113ad565b9060208282031261015d5781356001600160401b039283821161015d57019060c08282031261015d5761141a610ef1565b92823584526020830135602085015260408301356040850152606083013581811161015d578261144b918501611369565b6060850152608083013581811161015d5782611468918501611322565b608085015260a083013590811161015d576114839201611322565b60a082015290565b1561149257565b60405162461bcd60e51b815260206004820152601e60248201527f5550563a204174746573746174696f6e2068617368206d69736d6174636800006044820152606490fd5b156114de57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c69642072656c6561736520616d6f756e7400000000006044820152606490fd5b9060405161153081610c9d565b606060a0600092838152836020820152836040820152828082015282608082015201526020830135601e19843603018112156115b95783018035906001600160401b0382116115b55760208101928236038413610636575091602061159b926115a6940101906113e9565b92835190351461148b565b610162602083015115156114d7565b8280fd5b5080fd5b519061016282610639565b91908261014091031261015d576115dd610efe565b91805183526020810151602084015260408101516040840152606081015160608401526080810151608084015260a081015160a084015260c081015160c084015260e081015160e084015261010080820151908401526116416101208092016115bd565b90830152565b81601f8201121561015d57805161165d81611307565b9261166b6040519485610d01565b8184526020828401011161015d5761029b9160208085019101610164565b81601f8201121561015d578051916116a0836112f0565b926116ae6040519485610d01565b808452602092838086019260051b82010192831161015d578301905b8282106116d8575050505090565b815181529083019083016116ca565b6116ef610f3e565b506116f8610f70565b5080518101816020820191036102409081811261015d5760c01361015d576040519261172384610c9d565b6020810151845260408101516020850152606081015160408501526080810151606085015260a0810151608085015260c081015160a08501526117698360e083016115c8565b92610220820151916001600160401b039283811161015d5782602061179092840101611647565b9381015192831161015d576117a89201602001611689565b90919293565b156117b557565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a205061796d656e74206d6574686f64206d69736d61746368000000006044820152606490fd5b1561180157565b60405162461bcd60e51b815260206004820152601760248201527f5550563a20496e76616c6964207061796d656e742049440000000000000000006044820152606490fd5b1561184d57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c6964207061796d656e7420616d6f756e7400000000006044820152606490fd5b1561189957565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20496e76616c6964207061796d656e742063757272656e63790000006044820152606490fd5b156118e557565b60405162461bcd60e51b81526020600482015260126024820152715550563a204e6f206e756c6c69666965727360701b6044820152606490fd5b9190918051600052600360205260ff60406000205416156119835760608161195461016295604061197b9551910151146117ae565b61196360a082015115156117fa565b61197260408201511515611846565b01511515611892565b5115156118de565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c6964207061796d656e74206d6574686f6400000000006044820152606490fd5b156119cf57565b60405162461bcd60e51b815260206004820152601760248201527f5550563a20446174612068617368206d69736d617463680000000000000000006044820152606490fd5b9392909360608101948152602094606086830152835180915260808201908660808260051b8501019501916000905b828210611a61575050505061029b9394506040818403910152610187565b909192958880611a7d600193607f198982030186528a51610187565b980192019201909291611a43565b611b979080519060209384926060848401516040850192835191611aef6040519384928a8401948560609194939260808201957f1c0977501804e40a36f281377eef377d8d71fefd69438faf2697ca15809d5be18352602083015260408201520152565b0391611b03601f1993848101835282610d01565b51902060405161190160f01b8882019081527f0000000000000000000000000000000000000000000000000000000000000000600282015260228101929092529091611b5a90826042850103908101835282610d01565b51902093611b76608082019384518881519101209051146119c8565b0151905160405162522ebb60e81b8152958694859384939160048501611a14565b03916001600160a01b03165afa91821561039f57600092611bb757505090565b61029b9250803d106103985761038a8183610d01565b611b979080519060209384926060848401516040850192835191611aef6040519384928a8401948560609194939260808201957f3fbf9df18b1c2ca7c48d809a8d8c6bbf8d7ac33f3741ab78dac072aba0f771038352602083015260408201520152565b81601f8201121561015d57805190611c48826112f0565b92604092611c5884519586610d01565b808552602091828087019260061b8501019381851161015d578301915b848310611c855750505050505090565b858383031261015d578386918251611c9c81610cb8565b8551611ca781610639565b81528286015183820152815201920191611c75565b9060208282031261015d5781516001600160401b039283821161015d5701906101c08282031261015d57611cee610f1e565b92611cf8836115bd565b8452611d06602084016115bd565b6020850152611d17604084016115bd565b6040850152606083015160608501526080830151608085015260a083015160a085015260c083015160c085015260e083015160e0850152610100808401519085015261012080840151908501526101408084015182811161015d5783611d7e918601611c31565b90850152610160918284015191821161015d57611d9c918401611647565b90830152610180611dae818301611010565b90830152611dc06101a08092016115bd565b9082015290565b15611dce57565b60405162461bcd60e51b815260206004820152602e60248201527f5550563a20536e617073686f742074696d657374616d7020627566666572206560448201526d786365656473206d6178696d756d60901b6064820152608490fd5b6040519060208083018160006301ffc9a760e01b9586845286602482015260248152611e5581610ce6565b51617530938685fa933d6000519086611efa575b5085611ef0575b5084611e8d575b50505081611e83575090565b61029b9150611f05565b83945090600091839460405185810192835263ffffffff60e01b602482015260248152611eb981610ce6565b5192fa60005190913d83611ee5575b505081611edb575b501590388080611e77565b9050151538611ed0565b101591503880611ec8565b1515945038611e70565b841115955038611e69565b6000602091604051838101906301ffc9a760e01b8252631066ce7f60e11b602482015260248152611f3581610ce6565b5191617530fa6000513d82611f56575b5081611f4f575090565b9050151590565b60201115915038611f45565b15611f6957565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20536e617073686f7420616d6f756e74206d69736d617463680000006044820152606490fd5b15611fb557565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20536e617073686f74206d6574686f64206d69736d617463680000006044820152606490fd5b1561200157565b60405162461bcd60e51b815260206004820152601f60248201527f5550563a20536e617073686f742063757272656e6379206d69736d61746368006044820152606490fd5b1561204d57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20536e617073686f742072617465206d69736d6174636800000000006044820152606490fd5b1561209957565b606460405162461bcd60e51b815260206004820152602060248201527f5550563a20536e617073686f742074696d657374616d70206d69736d617463686044820152fd5b156120e457565b60405162461bcd60e51b815260206004820152602760248201527f5550563a20536e617073686f7420706179657220636f6d6d69746d656e74206d6044820152660d2e6dac2e8c6d60cb1b6064820152608490fd5b1561214057565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a20536e617073686f74206f776e6572206d69736d61746368000000006044820152606490fd5b9390979691959760808501510361221a57610162976121e2610120966121d76121ed946121cc6121f9986121c16122079d60208d015114611f62565b60408b015114611fae565b606089015114611ffa565b60a087015114612046565b60c085015114612092565b610100830151146120dd565b01516001600160a01b031690565b6001600160a01b03908116911614612139565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a20536e617073686f74207061796565206d69736d61746368000000006044820152606490fd5b91909160005b815181101561229057806122868561228061228b9486610e58565b516122e2565b610e49565b612265565b50509050565b1561229d57565b60405162461bcd60e51b815260206004820152601f60248201527f4e756c6c69666965722068617320616c7265616479206265656e2075736564006044820152606490fd5b60405163169394bb60e01b8152600481018290526001600160a01b037f0000000000000000000000000000000000000000000000000000000000000000169290602081602481875afa801561039f5761234491600091612394575b5015612296565b823b1561015d57604051635b314ea560e01b815260048101929092526024820152906000908290604490829084905af1801561039f576123815750565b8061238e61016292610cd3565b80610479565b6123ac915060203d81116103985761038a8183610d01565b3861233d565b9081602091031261015d575190565b156123c857565b60405162461bcd60e51b815260206004820152601960248201527f5550563a20496e74656e74206e6f742066756c66696c6c6564000000000000006044820152606490fd5b906124188251610d38565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316929091906124508382610e58565b516040805163beddb1d160e01b8082526004808301949094526020979293918881602481875afa90811561039f57612493918891600091612533575b50146123c1565b60005b8781106124a857505050505050505050565b80896124b76124ce9389610e58565b518751809481928783528883019190602083019252565b0381885afa91821561039f576124f3928991600091612506575b50036124f857610e49565b612496565b61228688612280838a610e58565b61252691508c8d3d1061252c575b61251e8183610d01565b8101906123b2565b386124e8565b503d612514565b61254a91508b3d8d1161252c5761251e8183610d01565b3861248c565b9080821161255c575090565b905090565b8151907f4d2aa8fe0c7c20e5090ab060295f615973b60c23d4a50ec0b6fbf8090c61075260806060850151946040810151908281015190602060a082015191015191604051938452602084015260408301526060820152a456fe405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5acea2646970667358221220f9b04ed37505aa285ab13fd00056609dc6106a0e242c85751480db72065e80b064736f6c63430008120033",
+  "deployedBytecode": "0x6080604052600436101561001257600080fd5b60003560e01c80630ba207a214610127578063334c2ef3146101225780633644e5151461011d5780633992eaf6146101185780635e78590514610113578063715018a61461010e57806382f6f608146101095780638b90cdc9146101045780638da5cb5b146100ff5780638e3a4f34146100fa5780639072ec4e146100f5578063a1627cd0146100f0578063ae7cde75146100eb578063b4b3c5a0146100e6578063b870676c146100e1578063c8816c42146100dc5763f2fde38b146100d757600080fd5b610add565b6109fe565b6109b9565b610990565b610967565b6108c4565b610893565b6107cc565b6107a3565b610764565b61064a565b6105db565b610596565b6104bf565b610484565b6103a4565b61029e565b6003199060208183011261015d57600435916001600160401b03831161015d578260609203011261015d5760040190565b600080fd5b565b60005b8381106101775750506000910152565b8181015183820152602001610167565b906020916101a081518092818552858086019101610164565b601f01601f1916010190565b61028960a061029b949380511515845260208101516020850152604081015160408501526060810151606085015281608082015180516080870152602081015182870152604081015160c0870152606081015160e0870152608081015161010087015201516101208501520151610140830190805182526020808201519083015260408082015190830152606080820151908301526080808201519083015260a0808201519083015260c0808201519083015260e080820151908301526101008082015190830152610120908101516001600160a01b0316910152565b6102a090816102808201520190610187565b90565b3461015d576102ac3661012c565b6102b4610fcd565b5060405163d701dcbd60e01b81523360048201526020816024817f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03165afa90811561039f57600091610371575b501561032c5761031890611089565b90610328604051928392836101ac565b0390f35b60405162461bcd60e51b815260206004820152601a60248201527f4f6e6c79206f7263686573747261746f722063616e2063616c6c0000000000006044820152606490fd5b610392915060203d8111610398575b61038a8183610d01565b81019061101d565b38610309565b503d610380565b611031565b3461015d57602036600319011261015d576004356103c0610ba4565b600090808252600360205260ff60408320541615610429576103f96103ef826000526003602052604060002090565b805460ff19169055565b61040281610d4c565b7f0c831f94d9f98b9753b9607b5f1d9b1758d364178abe6e854ee65e97519c57648280a280f35b60405162461bcd60e51b815260206004820152602260248201527f5550563a205061796d656e74206d6574686f6420646f6573206e6f74206578696044820152611cdd60f21b6064820152608490fd5b600091031261015d57565b3461015d57600036600319011261015d5760206040517f00000000000000000000000000000000000000000000000000000000000000008152f35b3461015d57602036600319011261015d576004356104db610ba4565b600090808252600360205260ff60408320541661054657610516610509826000526003602052604060002090565b805460ff19166001179055565b61051f81610c12565b7fa8b7ef1cdeb8ecb963885f69266685a6c19778bdbe18fd82fb494d536ae5ede88280a280f35b60405162461bcd60e51b815260206004820152602260248201527f5550563a205061796d656e74206d6574686f6420616c72656164792065786973604482015261747360f01b6064820152608490fd5b3461015d57600036600319011261015d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015d57600080600319360112610636576105f5610ba4565b80546001600160a01b03198116825581906001600160a01b03167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08280a380f35b80fd5b6001600160a01b0381160361015d57565b3461015d57602036600319011261015d5760043561066781610639565b61066f610ba4565b6001546001600160a01b0390811691803b156106d557169061069381831415610eb0565b600180546001600160a01b0319166001600160a01b0384161790557f85c440731cd72afaddddb00cf34bebcc2b6d46def5a034a30baef899583e3d15600080a3005b60405162461bcd60e51b815260206004820152602160248201527f5550563a20496e76616c6964206174746573746174696f6e20766572696669656044820152603960f91b6064820152608490fd5b634e487b7160e01b600052603260045260246000fd5b60025481101561075f5760026000526000805160206125bc8339815191520190600090565b610724565b3461015d57602036600319011261015d5760043560025481101561015d5760209060026000526000805160206125bc8339815191520154604051908152f35b3461015d57600036600319011261015d576000546040516001600160a01b039091168152602090f35b3461015d5760206107dc3661012c565b60806108796107e9610fcd565b938361085f61082f61083861080b89983594610806861515611258565b611523565b93610818888601516116e7565b959280839c8894939f60a081019e8f52015261191f565b875151146112a4565b60045461085790610852906001600160a01b031685611a8b565b61103d565b82519061240d565b600185528051828601520191602083519151015190612550565b6040830152516060820152610328604051928392836101ac565b3461015d57602036600319011261015d576004356000526003602052602060ff604060002054166040519015158152f35b3461015d576000806003193601126106365760405180916002549081835260208093018092600283526000805160206125bc83398151915290835b8181106109535750505084610915910385610d01565b60405193838594850191818652518092526040850193925b82811061093c57505050500390f35b83518552869550938101939281019260010161092d565b8254845292860192600192830192016108ff565b3461015d57600036600319011261015d576004546040516001600160a01b039091168152602090f35b3461015d57600036600319011261015d576001546040516001600160a01b039091168152602090f35b3461015d57600036600319011261015d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b3461015d57602036600319011261015d57600435610a1b81610639565b610a23610ba4565b6004546001600160a01b0390811691803b15610a89571690610a4781831415610eb0565b600480546001600160a01b0319166001600160a01b0384161790557f11472809416e5b68050a0a8a46ac374e44df59b0ccb4b5f6d61bebc4f37e2770600080a3005b60405162461bcd60e51b815260206004820152602660248201527f5550563a20496e76616c69642068656c64206174746573746174696f6e2076656044820152653934b334b2b960d11b6064820152608490fd5b3461015d57602036600319011261015d57600435610afa81610639565b610b02610ba4565b6001600160a01b039081168015610b5057600080546001600160a01b03198116831782559092167f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e08380a380f35b60405162461bcd60e51b815260206004820152602660248201527f4f776e61626c653a206e6577206f776e657220697320746865207a65726f206160448201526564647265737360d01b6064820152608490fd5b6000546001600160a01b03163303610bb857565b606460405162461bcd60e51b815260206004820152602060248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152fd5b634e487b7160e01b600052604160045260246000fd5b60025468010000000000000000811015610c4d57600181018060025581101561075f5760026000526000805160206125bc8339815191520155565b610bfc565b6002549081815260208091019160026000526000805160206125bc833981519152916000905b828210610c86575050505090565b835485529384019360019384019390910190610c78565b60c081019081106001600160401b03821117610c4d57604052565b604081019081106001600160401b03821117610c4d57604052565b6001600160401b038111610c4d57604052565b606081019081106001600160401b03821117610c4d57604052565b90601f801991011681019081106001600160401b03821117610c4d57604052565b634e487b7160e01b600052601160045260246000fd5b600019810191908211610d4757565b610d22565b610d6c90604051610d6781610d6081610c52565b0382610d01565b610e6c565b610dad5760405162461bcd60e51b8152602060048201526015602482015274313cba32b99999103737ba1034b71030b93930bc9760591b6044820152606490fd5b6002546000199190828101908111610d4757808203610e0b575b50506002548015610df55701610df0610ddf8261073a565b8154906000199060031b1b19169055565b600255565b634e487b7160e01b600052603160045260246000fd5b610e4291610e1b610e249261073a565b9290549161073a565b91909260031b1c9082549060031b91821b91600019901b1916179055565b3880610dc7565b6000198114610d475760010190565b805182101561075f5760209160051b010190565b9081519160005b838110610e87575050505060001990600090565b82610e928284610e58565b5114610ea657610ea190610e49565b610e73565b9250505090600190565b15610eb757565b60405162461bcd60e51b81526020600482015260126024820152712aa82b1d1029b0b6b2903b32b934b334b2b960711b6044820152606490fd5b6040519061016282610c9d565b6040519061014082018281106001600160401b03821117610c4d57604052565b604051906101c082018281106001600160401b03821117610c4d57604052565b60405190610f4b82610c9d565b8160a06000918281528260208201528260408201528260608201528260808201520152565b6040519061014082018281106001600160401b03821117610c4d57604052816101206000918281528260208201528260408201528260608201528260808201528260a08201528260c08201528260e0820152826101008201520152565b60405190610fda82610c9d565b8160008152600060208201526000604082015260006060820152610ffc610f3e565b608082015260a061100b610f70565b910152565b5190811515820361015d57565b9081602091031261015d5761029b90611010565b6040513d6000823e3d90fd5b1561104457565b60405162461bcd60e51b815260206004820152601860248201527f5550563a20496e76616c6964206174746573746174696f6e00000000000000006044820152606490fd5b61109281611523565b61109a610f3e565b506110a3610f70565b506110b160808201516116e7565b90929192946110c182858561191f565b35906110cf828551146112a4565b6110d833611e2a565b156112135760405163789e235560e11b81526004810192909252600082602481335afa91821561039f5761119a92611164916000916111f2575b5061012081015190608081015160c082015160e08301516101008401519160a085015193610160860151805180156000146111e457505061115d6000965b516001600160a01b031690565b968c612185565b611178630a4cb80060e08601511115611dc7565b60015461119290610852906001600160a01b031687611bcd565b84519061225f565b6111a5818451612561565b60208301516111b8602084015182612550565b9351936111c3610ef1565b6001815294602086015260408501526060840152608083015260a082015291565b602061115d92012096611150565b61120d913d8091833e6112058183610d01565b810190611cbc565b38611112565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20556e737570706f72746564206f7263686573747261746f720000006044820152606490fd5b1561125f57565b60405162461bcd60e51b815260206004820152601860248201527f5550563a20496e76616c696420696e74656e74206861736800000000000000006044820152606490fd5b156112ab57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20536e617073686f742068617368206d69736d6174636800000000006044820152606490fd5b6001600160401b038111610c4d5760051b60200190565b6001600160401b038111610c4d57601f01601f191660200190565b81601f8201121561015d5780359061133982611307565b926113476040519485610d01565b8284526020838301011161015d57816000926020809301838601378301015290565b9080601f8301121561015d57813590611381826112f0565b9261138f6040519485610d01565b828452602092838086019160051b8301019280841161015d57848301915b8483106113bd5750505050505090565b82356001600160401b03811161015d5786916113de84848094890101611322565b8152019201916113ad565b9060208282031261015d5781356001600160401b039283821161015d57019060c08282031261015d5761141a610ef1565b92823584526020830135602085015260408301356040850152606083013581811161015d578261144b918501611369565b6060850152608083013581811161015d5782611468918501611322565b608085015260a083013590811161015d576114839201611322565b60a082015290565b1561149257565b60405162461bcd60e51b815260206004820152601e60248201527f5550563a204174746573746174696f6e2068617368206d69736d6174636800006044820152606490fd5b156114de57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c69642072656c6561736520616d6f756e7400000000006044820152606490fd5b9060405161153081610c9d565b606060a0600092838152836020820152836040820152828082015282608082015201526020830135601e19843603018112156115b95783018035906001600160401b0382116115b55760208101928236038413610636575091602061159b926115a6940101906113e9565b92835190351461148b565b610162602083015115156114d7565b8280fd5b5080fd5b519061016282610639565b91908261014091031261015d576115dd610efe565b91805183526020810151602084015260408101516040840152606081015160608401526080810151608084015260a081015160a084015260c081015160c084015260e081015160e084015261010080820151908401526116416101208092016115bd565b90830152565b81601f8201121561015d57805161165d81611307565b9261166b6040519485610d01565b8184526020828401011161015d5761029b9160208085019101610164565b81601f8201121561015d578051916116a0836112f0565b926116ae6040519485610d01565b808452602092838086019260051b82010192831161015d578301905b8282106116d8575050505090565b815181529083019083016116ca565b6116ef610f3e565b506116f8610f70565b5080518101816020820191036102409081811261015d5760c01361015d576040519261172384610c9d565b6020810151845260408101516020850152606081015160408501526080810151606085015260a0810151608085015260c081015160a08501526117698360e083016115c8565b92610220820151916001600160401b039283811161015d5782602061179092840101611647565b9381015192831161015d576117a89201602001611689565b90919293565b156117b557565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a205061796d656e74206d6574686f64206d69736d61746368000000006044820152606490fd5b1561180157565b60405162461bcd60e51b815260206004820152601760248201527f5550563a20496e76616c6964207061796d656e742049440000000000000000006044820152606490fd5b1561184d57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c6964207061796d656e7420616d6f756e7400000000006044820152606490fd5b1561189957565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20496e76616c6964207061796d656e742063757272656e63790000006044820152606490fd5b156118e557565b60405162461bcd60e51b81526020600482015260126024820152715550563a204e6f206e756c6c69666965727360701b6044820152606490fd5b9190918051600052600360205260ff60406000205416156119835760608161195461016295604061197b9551910151146117ae565b61196360a082015115156117fa565b61197260408201511515611846565b01511515611892565b5115156118de565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20496e76616c6964207061796d656e74206d6574686f6400000000006044820152606490fd5b156119cf57565b60405162461bcd60e51b815260206004820152601760248201527f5550563a20446174612068617368206d69736d617463680000000000000000006044820152606490fd5b9392909360608101948152602094606086830152835180915260808201908660808260051b8501019501916000905b828210611a61575050505061029b9394506040818403910152610187565b909192958880611a7d600193607f198982030186528a51610187565b980192019201909291611a43565b611b979080519060209384926060848401516040850192835191611aef6040519384928a8401948560609194939260808201957f1c0977501804e40a36f281377eef377d8d71fefd69438faf2697ca15809d5be18352602083015260408201520152565b0391611b03601f1993848101835282610d01565b51902060405161190160f01b8882019081527f0000000000000000000000000000000000000000000000000000000000000000600282015260228101929092529091611b5a90826042850103908101835282610d01565b51902093611b76608082019384518881519101209051146119c8565b0151905160405162522ebb60e81b8152958694859384939160048501611a14565b03916001600160a01b03165afa91821561039f57600092611bb757505090565b61029b9250803d106103985761038a8183610d01565b611b979080519060209384926060848401516040850192835191611aef6040519384928a8401948560609194939260808201957f3fbf9df18b1c2ca7c48d809a8d8c6bbf8d7ac33f3741ab78dac072aba0f771038352602083015260408201520152565b81601f8201121561015d57805190611c48826112f0565b92604092611c5884519586610d01565b808552602091828087019260061b8501019381851161015d578301915b848310611c855750505050505090565b858383031261015d578386918251611c9c81610cb8565b8551611ca781610639565b81528286015183820152815201920191611c75565b9060208282031261015d5781516001600160401b039283821161015d5701906101c08282031261015d57611cee610f1e565b92611cf8836115bd565b8452611d06602084016115bd565b6020850152611d17604084016115bd565b6040850152606083015160608501526080830151608085015260a083015160a085015260c083015160c085015260e083015160e0850152610100808401519085015261012080840151908501526101408084015182811161015d5783611d7e918601611c31565b90850152610160918284015191821161015d57611d9c918401611647565b90830152610180611dae818301611010565b90830152611dc06101a08092016115bd565b9082015290565b15611dce57565b60405162461bcd60e51b815260206004820152602e60248201527f5550563a20536e617073686f742074696d657374616d7020627566666572206560448201526d786365656473206d6178696d756d60901b6064820152608490fd5b6040519060208083018160006301ffc9a760e01b9586845286602482015260248152611e5581610ce6565b51617530938685fa933d6000519086611efa575b5085611ef0575b5084611e8d575b50505081611e83575090565b61029b9150611f05565b83945090600091839460405185810192835263ffffffff60e01b602482015260248152611eb981610ce6565b5192fa60005190913d83611ee5575b505081611edb575b501590388080611e77565b9050151538611ed0565b101591503880611ec8565b1515945038611e70565b841115955038611e69565b6000602091604051838101906301ffc9a760e01b8252631066ce7f60e11b602482015260248152611f3581610ce6565b5191617530fa6000513d82611f56575b5081611f4f575090565b9050151590565b60201115915038611f45565b15611f6957565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20536e617073686f7420616d6f756e74206d69736d617463680000006044820152606490fd5b15611fb557565b60405162461bcd60e51b815260206004820152601d60248201527f5550563a20536e617073686f74206d6574686f64206d69736d617463680000006044820152606490fd5b1561200157565b60405162461bcd60e51b815260206004820152601f60248201527f5550563a20536e617073686f742063757272656e6379206d69736d61746368006044820152606490fd5b1561204d57565b60405162461bcd60e51b815260206004820152601b60248201527f5550563a20536e617073686f742072617465206d69736d6174636800000000006044820152606490fd5b1561209957565b606460405162461bcd60e51b815260206004820152602060248201527f5550563a20536e617073686f742074696d657374616d70206d69736d617463686044820152fd5b156120e457565b60405162461bcd60e51b815260206004820152602760248201527f5550563a20536e617073686f7420706179657220636f6d6d69746d656e74206d6044820152660d2e6dac2e8c6d60cb1b6064820152608490fd5b1561214057565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a20536e617073686f74206f776e6572206d69736d61746368000000006044820152606490fd5b9390979691959760808501510361221a57610162976121e2610120966121d76121ed946121cc6121f9986121c16122079d60208d015114611f62565b60408b015114611fae565b606089015114611ffa565b60a087015114612046565b60c085015114612092565b610100830151146120dd565b01516001600160a01b031690565b6001600160a01b03908116911614612139565b60405162461bcd60e51b815260206004820152601c60248201527f5550563a20536e617073686f74207061796565206d69736d61746368000000006044820152606490fd5b91909160005b815181101561229057806122868561228061228b9486610e58565b516122e2565b610e49565b612265565b50509050565b1561229d57565b60405162461bcd60e51b815260206004820152601f60248201527f4e756c6c69666965722068617320616c7265616479206265656e2075736564006044820152606490fd5b60405163169394bb60e01b8152600481018290526001600160a01b037f0000000000000000000000000000000000000000000000000000000000000000169290602081602481875afa801561039f5761234491600091612394575b5015612296565b823b1561015d57604051635b314ea560e01b815260048101929092526024820152906000908290604490829084905af1801561039f576123815750565b8061238e61016292610cd3565b80610479565b6123ac915060203d81116103985761038a8183610d01565b3861233d565b9081602091031261015d575190565b156123c857565b60405162461bcd60e51b815260206004820152601960248201527f5550563a20496e74656e74206e6f742066756c66696c6c6564000000000000006044820152606490fd5b906124188251610d38565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316929091906124508382610e58565b516040805163beddb1d160e01b8082526004808301949094526020979293918881602481875afa90811561039f57612493918891600091612533575b50146123c1565b60005b8781106124a857505050505050505050565b80896124b76124ce9389610e58565b518751809481928783528883019190602083019252565b0381885afa91821561039f576124f3928991600091612506575b50036124f857610e49565b612496565b61228688612280838a610e58565b61252691508c8d3d1061252c575b61251e8183610d01565b8101906123b2565b386124e8565b503d612514565b61254a91508b3d8d1161252c5761251e8183610d01565b3861248c565b9080821161255c575090565b905090565b8151907f4d2aa8fe0c7c20e5090ab060295f615973b60c23d4a50ec0b6fbf8090c61075260806060850151946040810151908281015190602060a082015191015191604051938452602084015260408301526060820152a456fe405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5acea2646970667358221220f9b04ed37505aa285ab13fd00056609dc6106a0e242c85751480db72065e80b064736f6c63430008120033",
+  "devdoc": {
+    "details": "attestation.data is `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`, signed under this deployment's EIP-712 domain. settlementData is opaque here and to OrchestratorV4; the settlement policy decodes it.The attestation service derives the nullifiers and owns what they mean. It must scope each one to its payment method, keep the derivation of every existing identifier kind unchanged so settled payments stay spent, and give every proof route for a transfer a common nullifier. This contract does not hash or interpret them. `PaymentDetails.paymentId` is the receipt's identifier only; replay protection rests on the nullifiers.",
+    "kind": "dev",
+    "methods": {
+      "addPaymentMethod(bytes32)": {
+        "params": {
+          "_paymentMethod": "The payment method hash; Hash the payment method name in lowercase"
+        }
+      },
+      "constructor": {
+        "details": "`_nullifierRegistry` is a NullifierRegistryV3, declared through the V2 interface the shared base uses. The base calls only `isNullified` and `addNullifier`, which V3 exposes with the same signatures; the V2-only views do not exist there. Held proofs also read V3 bindings through `intentHashByNullifier`."
+      },
+      "owner()": {
+        "details": "Returns the address of the current owner."
+      },
+      "removePaymentMethod(bytes32)": {
+        "params": {
+          "_paymentMethod": "The payment method to remove"
+        }
+      },
+      "renounceOwnership()": {
+        "details": "Leaves the contract without owner. It will not be possible to call `onlyOwner` functions. Can only be called by the current owner. NOTE: Renouncing ownership will leave the contract without an owner, thereby disabling any functionality that is only available to the owner."
+      },
+      "setAttestationVerifier(address)": {
+        "params": {
+          "_newVerifier": "The new attestation verifier address"
+        }
+      },
+      "setHeldAttestationVerifier(address)": {
+        "params": {
+          "_newVerifier": "New deployed attestation verifier."
+        }
+      },
+      "transferOwnership(address)": {
+        "details": "Transfers ownership of the contract to a new account (`newOwner`). Can only be called by the current owner."
+      },
+      "verifyHeldPayment((bytes32,bytes,bytes))": {
+        "details": "The last nullifier must already be bound to `intentHash` by that order's fulfilment or an earlier held proof of the same order. Every binding traces back to fulfilment. An unfulfilled intent has no bound nullifier to use. The attestation service anchors on the order's day-0 evidence nullifier, which commits to the fulfilled terms. Other nullifiers are bound now. A binding to another intent reverts. Repeating a proof preserves the bindings. Reverts unless the proof verifies for `intentHash`, so a returned result is always a success for that intent. `data` is ignored.",
+        "params": {
+          "_verifyPaymentData": "The fulfilled intent and the fresh payment proof."
+        },
+        "returns": {
+          "result": "Verified fields; the release amount is capped at the signed snapshot's intent amount.",
+          "settlementData": "Signed settlement data, returned uninterpreted."
+        }
+      },
+      "verifyPayment((bytes32,bytes,bytes))": {
+        "details": "Ensure the orchestrator verifies the intent exists before calling this function",
+        "params": {
+          "_verifyPaymentData": "Payment proof and intent details required for verification"
+        },
+        "returns": {
+          "result": "Fully static verified result with the V1 three-word prefix and uncapped attested amount",
+          "settlementData": "Signed settlement data, returned uninterpreted"
+        }
+      }
+    },
+    "stateVariables": {
+      "HELD_PAYMENT_ATTESTATION_TYPEHASH": {
+        "details": "Held proofs sign their own type, so a fulfilment proof, whose snapshot only a live intent checks, can never pass as one, and a held proof can never fulfil."
+      }
+    },
+    "title": "PaymentVerifier",
+    "version": 1
+  },
+  "userdoc": {
+    "events": {
+      "PaymentVerified(bytes32,bytes32,bytes32,uint256,uint256,bytes32,bytes32)": {
+        "notice": "Capture and emit payment details for offchain reconciliation"
+      }
+    },
+    "kind": "user",
+    "methods": {
+      "addPaymentMethod(bytes32)": {
+        "notice": "ONLY OWNER: Adds a new payment method with timestamp buffer"
+      },
+      "heldAttestationVerifier()": {
+        "notice": "Verifier for fresh proofs of fulfilled orders. Any key it trusts can end holds early."
+      },
+      "removePaymentMethod(bytes32)": {
+        "notice": "ONLY OWNER: Removes a payment method and associated configuration"
+      },
+      "setAttestationVerifier(address)": {
+        "notice": "Updates the attestation verifier contract"
+      },
+      "setHeldAttestationVerifier(address)": {
+        "notice": "ONLY OWNER: Replaces the verifier for held proofs, for example to trust fewer keys than fulfilment: a key it trusts can end holds early."
+      },
+      "verifyHeldPayment((bytes32,bytes,bytes))": {
+        "notice": "Verifies a signed proof of an already fulfilled order's payment and binds the proof's nullifiers to that order. Anyone may call it. The proof is signed as `HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)`, never as a fulfilment's `PaymentAttestation`, under the same domain."
+      },
+      "verifyPayment((bytes32,bytes,bytes))": {
+        "notice": "ONLY ORCHESTRATOR: Verifies a standardized payment attestation generated by the attestation service. NOTE: This contract has write permissions on nullifier registry, and nullifies the payment after verification. Hence only Orchestrator can call this function to prevent griefing."
+      }
+    },
+    "notice": "Preserves V5 payment verification for OrchestratorV4 and consumes every nullifier the attestation signs for a payment, so two proofs of the same transfer that share a nullifier cannot both settle.",
+    "version": 1
+  },
+  "storageLayout": {
+    "storage": [
+      {
+        "astId": 7,
+        "contract": "contracts/unifiedVerifier/PaymentVerifier.sol:PaymentVerifier",
+        "label": "_owner",
+        "offset": 0,
+        "slot": "0",
+        "type": "t_address"
+      },
+      {
+        "astId": 4543,
+        "contract": "contracts/unifiedVerifier/PaymentVerifier.sol:PaymentVerifier",
+        "label": "attestationVerifier",
+        "offset": 0,
+        "slot": "1",
+        "type": "t_contract(IAttestationVerifier)3175"
+      },
+      {
+        "astId": 4546,
+        "contract": "contracts/unifiedVerifier/PaymentVerifier.sol:PaymentVerifier",
+        "label": "paymentMethods",
+        "offset": 0,
+        "slot": "2",
+        "type": "t_array(t_bytes32)dyn_storage"
+      },
+      {
+        "astId": 4550,
+        "contract": "contracts/unifiedVerifier/PaymentVerifier.sol:PaymentVerifier",
+        "label": "isPaymentMethod",
+        "offset": 0,
+        "slot": "3",
+        "type": "t_mapping(t_bytes32,t_bool)"
+      },
+      {
+        "astId": 4825,
+        "contract": "contracts/unifiedVerifier/PaymentVerifier.sol:PaymentVerifier",
+        "label": "heldAttestationVerifier",
+        "offset": 0,
+        "slot": "4",
+        "type": "t_contract(IAttestationVerifier)3175"
+      }
+    ],
+    "types": {
+      "t_address": {
+        "encoding": "inplace",
+        "label": "address",
+        "numberOfBytes": "20"
+      },
+      "t_array(t_bytes32)dyn_storage": {
+        "base": "t_bytes32",
+        "encoding": "dynamic_array",
+        "label": "bytes32[]",
+        "numberOfBytes": "32"
+      },
+      "t_bool": {
+        "encoding": "inplace",
+        "label": "bool",
+        "numberOfBytes": "1"
+      },
+      "t_bytes32": {
+        "encoding": "inplace",
+        "label": "bytes32",
+        "numberOfBytes": "32"
+      },
+      "t_contract(IAttestationVerifier)3175": {
+        "encoding": "inplace",
+        "label": "contract IAttestationVerifier",
+        "numberOfBytes": "20"
+      },
+      "t_mapping(t_bytes32,t_bool)": {
+        "encoding": "mapping",
+        "key": "t_bytes32",
+        "label": "mapping(bytes32 => bool)",
+        "numberOfBytes": "32",
+        "value": "t_bool"
+      }
+    }
+  }
+}
