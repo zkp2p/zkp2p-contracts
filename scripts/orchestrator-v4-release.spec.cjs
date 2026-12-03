@@ -745,7 +745,23 @@ test("staging DPPV3 pins require the exact schema and distinct addresses", () =>
   const deployed = JSON.parse(readFileSync("deployments/outputs/orchestrator-v4-base_staging.json")).contracts;
   const committed = JSON.parse(readFileSync(STAGING_DPPV3));
   const validate = (value) => validateStagingDppv3(value, c, allowance, deployed);
-  assert.deepEqual(committed, { version: 1, environment: "base_staging", chainId: 8453, stack: null });
+  assert.deepEqual(committed, {
+    version: 1, environment: "base_staging", chainId: 8453,
+    stack: {
+      disputeVerifierV2ForDppV3: {
+        address: "0x6e59a445c1C28E172cE6e33cF724b8c8415d1144",
+        runtimeCodeHash: "0xcba378a39254265d157e6747fb3be01f77c09648b09b8c38c1a647f2b1c763a5",
+      },
+      paymentVerifier: {
+        address: "0xDf31Fd8f7D9b739E147AF48b260A8F15335f5525",
+        runtimeCodeHash: "0x619553f6e7b2601cbd77d87f64a6a6628f5f26ea7f90643f358792a733f637f1",
+      },
+      disputeProtectionPolicyV3: {
+        address: "0xB49aa6960d409da52605BbBcC52658315541BcF1",
+        runtimeCodeHash: "0xf92423bb07ca4d2fc2072442dd836da17c8e65969ebe6b583e6aa35893a04e99",
+      },
+    },
+  });
   validate(committed);
   const stack = {};
   for (const [index, name] of dppv3Names.entries()) stack[name] = { address: utils.hexZeroPad(utils.hexlify(index + 1), 20), runtimeCodeHash: utils.id(name) };
