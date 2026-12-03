@@ -4,6 +4,8 @@ pragma solidity ^0.8.18;
 import {Test} from "forge-std/Test.sol";
 
 import {UnifiedPaymentVerifierV5} from "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol";
+import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol";
+import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
 import {SimpleAttestationVerifier} from "contracts/unifiedVerifier/SimpleAttestationVerifier.sol";
 import {NullifierRegistry} from "contracts/registries/NullifierRegistry.sol";
 import {NullifierRegistryV2} from "contracts/registries/NullifierRegistryV2.sol";
@@ -197,6 +199,69 @@ contract UnifiedPaymentVerifierV5Test is Test {
 
         assertEq(nullifierRegistry.intentHashByNullifier(BUYER_NULLIFIER), INTENT_A);
         assertEq(nullifierRegistry.intentHashByNullifier(SELLER_NULLIFIER), INTENT_B);
+    }
+
+    /// @dev X Money inputs and expected evidence key from attestation-service's payment-evidence-nullifier.json.
+    function test_DisputeBindsOnlyToTheSettledPaymentAttestation() public {
+        (IPaymentVerifierV2.PaymentDetails memory payment, IPaymentVerifierV2.IntentSnapshot memory snapshot) =
+            _xMoneyEvidenceFixture();
+        bytes32 intentHash = snapshot.intentHash;
+        bytes memory settlementData = abi.encode(uint256(14 days), keccak256("peer.receipt-check.xmoney-awaiting-recipient.v1"));
+        uint256 releaseAmount = 1_000_000;
+        bytes32 paymentKey = keccak256(abi.encodePacked(payment.method, payment.paymentId));
+        bytes32[] memory paymentIdKeys = _nullifiers(paymentKey);
+        bytes32 settledKey = _evidenceNullifier(payment, snapshot, settlementData, releaseAmount, paymentIdKeys);
+        assertEq(settledKey, 0xe111f2654045cf22ac68dffc82c3011c31a3a6e59956fd3572340462a73c35ca);
+
+        _registerXMoneyIntent(snapshot);
+        bytes memory data = abi.encode(payment, snapshot, settlementData, _appendEvidenceKey(paymentIdKeys, settledKey));
+        _verify(intentHash, _sign(intentHash, releaseAmount, data, WITNESS_KEY));
+        assertEq(nullifierRegistry.intentHashByNullifier(paymentKey), intentHash);
+        assertEq(nullifierRegistry.intentHashByNullifier(settledKey), intentHash);
+
+        DisputeVerifierV2 disputes = new DisputeVerifierV2(address(this), nullifierRegistry, attestationVerifier);
+        IDisputeVerifier.DisputeDetails memory details = IDisputeVerifier.DisputeDetails({
+            paymentMethod: payment.method,
+            originalPaymentId: payment.paymentId,
+            disputeId: keccak256("dispute"),
+            paymentAmount: payment.amount,
+            paymentCurrency: payment.currency
+        });
+        IDisputeVerifier.DisputeAttestation memory dispute =
+            _signedDispute(disputes, intentHash, details, settledKey);
+        (bytes32 disputeId,) = disputes.verifyDispute(dispute, payment.method);
+        assertEq(disputeId, details.disputeId);
+
+        for (uint256 i = 0; i < 4; ++i) {
+            (payment, snapshot) = _xMoneyEvidenceFixture();
+            uint256 otherAmount = releaseAmount;
+            bytes32[] memory otherIdKeys = paymentIdKeys;
+            string memory reason = "Nullifier has already been used";
+            if (i == 0) {
+                payment.payeeId = keccak256("other-payee");
+                snapshot.payeeDetails = payment.payeeId;
+                reason = "UPV: Snapshot payee mismatch";
+            } else if (i == 1) {
+                snapshot.owner = address(5);
+                reason = "UPV: Snapshot owner mismatch";
+            } else if (i == 2) {
+                otherAmount += 1;
+            } else {
+                bytes32 extraKey = keccak256(abi.encodePacked(payment.method, keccak256("additional-payment-id")));
+                otherIdKeys = _nullifiers(paymentKey, extraKey);
+            }
+            bytes32 otherKey = _evidenceNullifier(payment, snapshot, settlementData, otherAmount, otherIdKeys);
+            assertNotEq(otherKey, settledKey);
+            data = abi.encode(payment, snapshot, settlementData, _appendEvidenceKey(otherIdKeys, otherKey));
+            bytes memory otherProof = _sign(intentHash, otherAmount, data, WITNESS_KEY);
+            vm.expectRevert(bytes(reason));
+            _verify(intentHash, otherProof);
+            assertFalse(nullifierRegistry.isNullified(otherKey));
+
+            dispute = _signedDispute(disputes, intentHash, details, otherKey);
+            vm.expectRevert(abi.encodeWithSelector(IDisputeVerifier.InvalidPaymentBinding.selector, intentHash, otherKey));
+            disputes.verifyDispute(dispute, payment.method);
+        }
     }
 
     /* ============ Replay across registries ============ */
@@ -511,20 +576,99 @@ contract UnifiedPaymentVerifierV5Test is Test {
                 dataHash
             )
         );
-        (uint8 v, bytes32 r, bytes32 s) =
-            vm.sign(signerKey, keccak256(abi.encodePacked("\x19\x01", verifier.DOMAIN_SEPARATOR(), structHash)));
-        bytes[] memory signatures = new bytes[](1);
-        signatures[0] = abi.encodePacked(r, s, v);
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", verifier.DOMAIN_SEPARATOR(), structHash));
         return abi.encode(
             UnifiedPaymentVerifierV5.PaymentAttestation({
                 intentHash: intentHash,
                 releaseAmount: releaseAmount,
                 dataHash: dataHash,
-                signatures: signatures,
+                signatures: _signDigest(digest, signerKey),
                 data: data,
                 metadata: ""
             })
         );
+    }
+
+    function _evidenceNullifier(
+        IPaymentVerifierV2.PaymentDetails memory payment,
+        IPaymentVerifierV2.IntentSnapshot memory snapshot,
+        bytes memory settlementData,
+        uint256 releaseAmount,
+        bytes32[] memory paymentIdKeys
+    ) internal pure returns (bytes32) {
+        bytes32 fieldsHash = keccak256(abi.encode(payment, snapshot, settlementData));
+        bytes32 idKeysHash = keccak256(abi.encode(paymentIdKeys));
+        return keccak256(abi.encode(keccak256("peer.payment-evidence.v1"), releaseAmount, fieldsHash, idKeysHash));
+    }
+
+    function _appendEvidenceKey(bytes32[] memory paymentIdKeys, bytes32 evidenceKey)
+        internal
+        pure
+        returns (bytes32[] memory keys)
+    {
+        keys = new bytes32[](paymentIdKeys.length + 1);
+        for (uint256 i = 0; i < paymentIdKeys.length; ++i) {
+            keys[i] = paymentIdKeys[i];
+        }
+        keys[paymentIdKeys.length] = evidenceKey;
+    }
+
+    function _xMoneyEvidenceFixture()
+        internal
+        pure
+        returns (IPaymentVerifierV2.PaymentDetails memory payment, IPaymentVerifierV2.IntentSnapshot memory snapshot)
+    {
+        payment = IPaymentVerifierV2.PaymentDetails({
+            method: 0x790dd0cc68b6e7f474649a6c0a5463a964be9d2589e2076b6dc99f5701543f51,
+            payeeId: 0x6950b1b2280a6142df479b5387a85847a14b978b31ea19996122bfd3b0dbb384,
+            amount: 100,
+            currency: 0xc4ae21aac0c6549d71dd96035b7e0bdb6c79ebdba8891b666115bc976d16a29e,
+            timestamp: 1_788_140_700_000,
+            paymentId: 0xe9eb14e1f541668004589eea59dc13427472b455f170de84990a25c2b91c7900
+        });
+        snapshot = IPaymentVerifierV2.IntentSnapshot({
+            intentHash: 0x916b80de29b036d8de9764b028e8a8f90e777efc960413fa7fe5aaeb11faffc6,
+            amount: 1_000_000,
+            paymentMethod: payment.method,
+            fiatCurrency: payment.currency,
+            payeeDetails: payment.payeeId,
+            conversionRate: 1e18,
+            signalTimestamp: 1_788_140_640,
+            timestampBuffer: 604_800,
+            payerCommitmentHash: bytes32(0),
+            owner: address(4)
+        });
+    }
+
+    function _registerXMoneyIntent(IPaymentVerifierV2.IntentSnapshot memory snapshot) internal {
+        IOrchestratorV4.Intent memory intent = _intent();
+        intent.owner = snapshot.owner;
+        intent.amount = snapshot.amount;
+        intent.paymentMethod = snapshot.paymentMethod;
+        intent.fiatCurrency = snapshot.fiatCurrency;
+        intent.payeeId = snapshot.payeeDetails;
+        intent.timestamp = snapshot.signalTimestamp;
+        intent.conversionRate = snapshot.conversionRate;
+        caller.setIntent(snapshot.intentHash, intent);
+        verifier.addPaymentMethod(snapshot.paymentMethod);
+    }
+
+    function _signedDispute(
+        DisputeVerifierV2 disputes,
+        bytes32 intentHash,
+        IDisputeVerifier.DisputeDetails memory details,
+        bytes32 key
+    ) internal view returns (IDisputeVerifier.DisputeAttestation memory dispute) {
+        dispute.intentHash = intentHash;
+        dispute.data = abi.encode(details, _nullifiers(key));
+        dispute.dataHash = keccak256(dispute.data);
+        dispute.signatures = _signDigest(disputes.hashDisputeAttestation(dispute), WITNESS_KEY);
+    }
+
+    function _signDigest(bytes32 digest, uint256 signerKey) internal pure returns (bytes[] memory signatures) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(signerKey, digest);
+        signatures = new bytes[](1);
+        signatures[0] = abi.encodePacked(r, s, v);
     }
 
     function _expectFailure(bytes memory proof, string memory reason) internal {
