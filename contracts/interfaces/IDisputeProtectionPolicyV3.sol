@@ -47,8 +47,6 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
     /// @dev `dueAt` is the hold's due time after the proof: unchanged when the proof's window ends no sooner.
     event HeldPaymentProven(bytes32 indexed intentHash, uint64 dueAt);
     event ProofSkipped(bytes32 indexed intentHash, SkipReason reason);
-    /// @dev The vault could not pay and the protection was restored.
-    event PayoutFailed(bytes32 indexed intentHash);
     event PaymentVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
 
     error ZeroAddress();
@@ -75,9 +73,8 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * @notice Releases due protections. Stake returns to its owner's free stake and a deferred payout goes to its
      * recipient. A hold is due at lock maturity or its earlier proven release time.
      * @dev Each entry emits exactly one outcome. A payout emits `ProtectionReleased`. A missing protection emits
-     * `ReleaseSkipped(STALE)` and a hold that is not yet due emits `ReleaseSkipped(NOT_DUE)`. A failed payout emits
-     * `PayoutFailed` and leaves the hold due for retry. An entry's state never reverts the batch. A skip is not
-     * evidence. Callers size batches for the block gas limit and any per-transaction gas cap.
+     * `ReleaseSkipped(STALE)` and a hold that is not yet due emits `ReleaseSkipped(NOT_DUE)`. A failed vault payout
+     * reverts the entire batch. A skip is not evidence. Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _intentHashes Protected intents to release.
      */
     function release(bytes32[] calldata _intentHashes) external;
@@ -91,8 +88,7 @@ interface IDisputeProtectionPolicyV3 is IIntentSettlementPolicy {
      * A hold already due emits `ProofSkipped(MATURED)`. Skipped entries are not verified, so a skip is not evidence of
      * anything. Otherwise an invalid proof, one for another payment method, or one whose capped release amount is
      * below the protection's reverts the whole call. A proof whose window ends no sooner changes nothing but still
-     * emits `HeldPaymentProven` with the unchanged due time. A payout the vault cannot make leaves the hold due now and
-     * emits `PayoutFailed`. `release` retries it. A proof never blocks a dispute.
+     * emits `HeldPaymentProven` with the unchanged due time. A failed vault payout reverts the entire batch. A proof never blocks a dispute.
      * Anyone may call it. Callers size batches for the block gas limit and any per-transaction gas cap.
      * @param _proofs One fresh payment proof per protected intent; each entry's `data` is ignored.
      */

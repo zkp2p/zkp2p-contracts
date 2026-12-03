@@ -45,7 +45,6 @@ contract DisputeProtectionPolicyV3Test is Test {
         policy.submitDisputes(_one(attestation));
     }
 
-    event PayoutFailed(bytes32 indexed intentHash);
     event ProtectionOpened(bytes32 indexed intentHash, address indexed depositor);
     event ReleaseSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event ProtectionReleased(bytes32 indexed intentHash);
@@ -937,8 +936,7 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(blacklistToken.balanceOf(DEPOSITOR), DEFERRED_SHARE);
 
         vm.warp(MATURES_AT);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit PayoutFailed(ID);
+        vm.expectRevert(bytes(BLACKLISTED));
         policy.release(_ids(ID));
 
         _submit(_dispute(ID, 1, USD, REVERSAL_ID));
@@ -1158,6 +1156,11 @@ contract DisputeProtectionPolicyV3Test is Test {
         assertEq(abi.encode(policy.getProtection(ID2)), beforeProtection);
         _assertLock(ID2, RECIPIENT, NET, MATURES_AT);
         assertEq(token.balanceOf(RECIPIENT), 0);
+
+        vm.prank(DEPOSITOR);
+        policy.waive(_ids(ID));
+        _assertOpen(ID, false);
+        assertEq(vault.freeStake(TAKER), GROSS);
 
         _submit(_dispute(ID2, 1, USD));
         assertEq(vault.claimable(DEPOSITOR), NET);

@@ -21,6 +21,7 @@ import {OrchestratorRegistry} from "contracts/registries/OrchestratorRegistry.so
 import {DisputeVerifierV2} from "contracts/unifiedVerifier/DisputeVerifierV2.sol";
 import {MultiAttestationVerifier} from "contracts/unifiedVerifier/MultiAttestationVerifier.sol";
 import {PaymentVerifier} from "contracts/unifiedVerifier/PaymentVerifier.sol";
+import {IStakeVaultV2} from "contracts/interfaces/IStakeVaultV2.sol";
 import {BlacklistTokenMock} from "../../mocks/BlacklistTokenMock.sol";
 import {PayoutHookTokenMock} from "../../mocks/PayoutHookTokenMock.sol";
 import {ReentrantPayoutRecipientMock} from "../../mocks/ReentrantPayoutRecipientMock.sol";
@@ -72,7 +73,6 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
     event HeldPaymentProven(bytes32 indexed intentHash, uint64 dueAt);
     event ProofSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event DisputeSkipped(bytes32 indexed intentHash, P.SkipReason reason);
-    event PayoutFailed(bytes32 indexed intentHash);
     event BackingSkipped(bytes32 indexed intentHash, P.SkipReason reason);
     event PaymentVerifierUpdated(address indexed previousVerifier, address indexed newVerifier);
     event RemainderRelocked(bytes32 indexed intentHash, address indexed owner, uint256 amount, uint64 maturesAt);
@@ -662,105 +662,70 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
         assertEq(token.balanceOf(RECIPIENT), NET);
     }
 
-    /// @dev One recipient the vault cannot pay never sinks a keeper's batch. Its proof makes the hold due and
-    /// the maker can still dispute it after a failed release.
-    function test_DueProofWithFailingPayoutDoesNotSinkTheBatch() public {
+    function _openHoldsWithSecondRecipientFrozen() internal {
         BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
         _deploy(blacklistToken);
-        address blocked = address(0xB10C);
-        _settleDeferred(ID, blocked);
-        _settleDeferred(ID2, RECIPIENT);
-        _settleDeferred(ID3, RECIPIENT);
-        blacklistToken.setBlacklisted(blocked, true);
-        P.Protection memory expected = policy.getProtection(ID);
-        expected.releaseAt = START;
-
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit HeldPaymentProven(ID, START);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit PayoutFailed(ID);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit HeldPaymentProven(ID2, START);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit ProtectionReleased(ID2);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit HeldPaymentProven(ID3, START + 1 days);
-        policy.proveHeldPayments(_batch(_proof(ID, 0), _proof(ID2, 0), _proof(ID3, 1 days)));
-
-        assertEq(abi.encode(policy.getProtection(ID)), abi.encode(expected));
-        (address lockOwner, uint256 lockAmount,) = vault.locks(ID);
-        assertEq(lockOwner, blocked);
-        assertEq(lockAmount, NET);
-        assertEq(blacklistToken.balanceOf(RECIPIENT), NET);
-        assertEq(_releaseAt(ID3), START + 1 days);
-
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit PayoutFailed(ID);
-        policy.release(_ids(ID));
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit ProofSkipped(ID, P.SkipReason.MATURED);
-        policy.proveHeldPayments(_batch(_proof(ID, 0)));
-
-        _submit(_dispute(ID, GROSS));
-        assertEq(vault.claimable(DEPOSITOR), NET);
-        assertFalse(_isOpen(ID));
-        _assertNothingStranded();
+        _settleDeferred(ID, RECIPIENT);
+        _settleDeferred(ID2, STRANGER);
+        blacklistToken.setBlacklisted(STRANGER, true);
     }
 
-    function test_ReleaseRetriesBlockedPayoutAndPaysOtherDueHolds() public {
-        BlacklistTokenMock blacklistToken = new BlacklistTokenMock();
-        _deploy(blacklistToken);
-        address blocked = address(0xB10C);
-        _settleDeferred(ID, blocked);
-        _settleDeferred(ID2, RECIPIENT);
-        policy.proveHeldPayments(_batch(_proof(ID, 1 days)));
-        P.Protection memory beforeRelease = policy.getProtection(ID);
-        assertEq(beforeRelease.releaseAt, START + 1 days);
-        blacklistToken.setBlacklisted(blocked, true);
-        vm.warp(MATURES_AT);
+    function _holdState(bytes32 id) internal view returns (bytes memory) {
+        (address owner, uint256 amount, uint64 maturesAt) = vault.locks(id);
+        return abi.encode(policy.getProtection(id), owner, amount, maturesAt, vault.lockedStake(owner),
+            token.balanceOf(owner), token.balanceOf(address(vault)), vault.totalAccounted());
+    }
 
+    function test_ZeroWindowProofForFrozenRecipientRevertsWholeBatch() public {
+        _openHoldsWithSecondRecipientFrozen();
+        bytes memory first = _holdState(ID);
+        bytes memory second = _holdState(ID2);
+        V.VerifyPaymentData[] memory proofs = new V.VerifyPaymentData[](2);
+        proofs[0] = _proof(ID, 0);
+        proofs[1] = _proof(ID2, 0);
+
+        vm.expectRevert(bytes("Blacklistable: account is blacklisted"));
+        policy.proveHeldPayments(proofs);
+        assertEq(_holdState(ID), first);
+        assertEq(_holdState(ID2), second);
+        assertFalse(payments.isNullified(_fresh(ID)));
+        assertFalse(payments.isNullified(_fresh(ID2)));
+
+        policy.proveHeldPayments(_batch(proofs[0]));
+        assertFalse(_isOpen(ID));
+        assertEq(token.balanceOf(RECIPIENT), NET);
+        assertEq(payments.intentHashByNullifier(_fresh(ID)), ID);
+    }
+
+    function test_ReleaseToFrozenRecipientRevertsWholeBatch() public {
+        _openHoldsWithSecondRecipientFrozen();
+        policy.proveHeldPayments(_batch(_proof(ID2, 1 days)));
+        vm.warp(MATURES_AT);
+        bytes memory first = _holdState(ID);
+        bytes memory second = _holdState(ID2);
         bytes32[] memory ids = new bytes32[](2);
         ids[0] = ID;
         ids[1] = ID2;
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit PayoutFailed(ID);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit ProtectionReleased(ID2);
+
+        vm.expectRevert(bytes("Blacklistable: account is blacklisted"));
         policy.release(ids);
+        assertEq(_holdState(ID), first);
+        assertEq(_holdState(ID2), second);
 
-        assertEq(abi.encode(policy.getProtection(ID)), abi.encode(beforeRelease));
-        (address owner, uint256 amount, uint64 maturesAt) = vault.locks(ID);
-        assertEq(owner, blocked);
-        assertEq(amount, NET);
-        assertEq(maturesAt, MATURES_AT);
-        assertEq(token.balanceOf(blocked), 0);
-        assertEq(token.balanceOf(RECIPIENT), NET);
-        assertFalse(_isOpen(ID2));
-
-        blacklistToken.setBlacklisted(blocked, false);
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit ProtectionReleased(ID);
         policy.release(_ids(ID));
-
         assertFalse(_isOpen(ID));
-        assertEq(token.balanceOf(blocked), NET);
-        _assertNothingStranded();
+        assertEq(token.balanceOf(RECIPIENT), NET);
     }
 
-    /// @dev A failed stake unlock (the policy lost its vault controller role) is likewise kept, not fatal.
-    function test_DueProofWithFailingStakeUnlockKeepsTheProtection() public {
+    function test_ZeroWindowProofPropagatesVaultUnlockRevert() public {
         _settleStaked(ID);
         vault.setController(address(policy), false);
-
-        vm.expectEmit(true, false, false, true, address(policy));
-        emit PayoutFailed(ID);
-        policy.proveHeldPayments(_batch(_proof(ID, 0)));
-        assertEq(_releaseAt(ID), START);
+        V.VerifyPaymentData[] memory proofs = _batch(_proof(ID, 0));
+        vm.expectRevert(abi.encodeWithSelector(IStakeVaultV2.UnauthorizedController.selector, address(policy)));
+        policy.proveHeldPayments(proofs);
+        assertEq(_releaseAt(ID), 0);
         assertEq(vault.lockedStake(TAKER), GROSS);
-
-        vault.setController(address(policy), true);
-        policy.release(_ids(ID));
-        assertEq(vault.freeStake(TAKER), GROSS);
+        assertFalse(payments.isNullified(_fresh(ID)));
     }
 
     function test_ProofOnABackedHoldUnlocksTheBackersStake() public {
