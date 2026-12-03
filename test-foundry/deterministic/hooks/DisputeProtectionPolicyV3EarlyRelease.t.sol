@@ -11,7 +11,6 @@ import {IDisputeVerifier} from "contracts/interfaces/IDisputeVerifier.sol";
 import {IIntentSettlementPolicy as S} from "contracts/interfaces/IIntentSettlementPolicy.sol";
 import {INullifierRegistryV2} from "contracts/interfaces/INullifierRegistryV2.sol";
 import {IPaymentVerifierV2 as V} from "contracts/interfaces/IPaymentVerifierV2.sol";
-import {IPaymentVerifierV3} from "contracts/interfaces/IPaymentVerifierV3.sol";
 import {StakeVaultV2} from "contracts/StakeVaultV2.sol";
 import {USDCMock} from "contracts/mocks/USDCMock.sol";
 import {NullifierRegistry} from "contracts/registries/NullifierRegistry.sol";
@@ -249,7 +248,7 @@ contract DisputeProtectionPolicyV3EarlyReleaseTest is Test {
             )
         );
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", paymentVerifier.DOMAIN_SEPARATOR(), structHash));
-        IPaymentVerifierV3.PaymentAttestation memory attestation = IPaymentVerifierV3.PaymentAttestation({
+        PaymentVerifier.PaymentAttestation memory attestation = PaymentVerifier.PaymentAttestation({
             intentHash: id,
             releaseAmount: releaseAmount,
             dataHash: dataHash,

@@ -1,33 +1,30 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.18;
 
-import { ERC165Checker } from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
-import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
-
 import { BaseUnifiedPaymentVerifierV3 } from "./BaseUnifiedPaymentVerifierV3.sol";
-import { IAttestationVerifier } from "../interfaces/IAttestationVerifier.sol";
 import { INullifierRegistryV2 } from "../interfaces/INullifierRegistryV2.sol";
-import { IOrchestratorRegistry } from "../interfaces/IOrchestratorRegistry.sol";
+import { IAttestationVerifier } from "../interfaces/IAttestationVerifier.sol";
+import { ERC165Checker } from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import { IOrchestratorV4 } from "../interfaces/IOrchestratorV4.sol";
+import { IOrchestratorRegistry } from "../interfaces/IOrchestratorRegistry.sol";
+import { IPaymentVerifierV2 } from "../interfaces/IPaymentVerifierV2.sol";
 import { IPaymentVerifierV3 } from "../interfaces/IPaymentVerifierV3.sol";
 
 /**
  * @title PaymentVerifier
- * @notice Checks attestation-service payment proofs twice over: when OrchestratorV4 fulfils an intent, and afterwards,
- * for anyone, as a fresh proof of that order's payment, which ties the fresh payment's nullifiers to the order.
- * @dev Succeeds UnifiedPaymentVerifierV5 and writes to the same NullifierRegistryV3. The attestation format and the
- * EIP-712 domain name and version are V5's; only the verifying contract differs. A held proof signs
- * `HeldPaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)` instead of `PaymentAttestation`,
- * so neither kind can pass as the other. attestation.data is
- * `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`.
- * Both paths share decoding, field checks and the signature check, and differ in what ties a proof to its intent:
- * - fulfilment: the snapshot matches the orchestrator's live intent, and every nullifier is unused;
- * - held proof: its last nullifier is already bound to the intent, which only its fulfilment binds, and the signer is
- *   one `heldAttestationVerifier` trusts, which governance can set apart from fulfilment's. Its other nullifiers are
- *   bound now.
- * A held proof carries a bound nullifier, so it can never fulfil an intent, and a fulfilment proof of an unfulfilled
- * intent carries none, so it can never pass as a held proof. The attestation service puts the order's day-0 evidence
- * nullifier last, which commits to every term the order was fulfilled on, so a held proof also cannot restate them.
+ * @notice Preserves V5 payment verification for OrchestratorV4 and consumes every nullifier the attestation signs for a payment, so
+ * two proofs of the same transfer that share a nullifier cannot both settle.
+ *
+ * Key features:
+ * - Supports OrchestratorV4 at fulfilment and fresh held payment proofs afterwards
+ * - Supports multiple payment methods, each with custom configuration
+ * - Uses AttestationVerifier to validate offchain payment attestations
+ * - Ensures trust anchor integrity for off-chain verification processes
+ * - Verifies standardized payment details against provided data
+ * - Consumes the signed nullifiers as given, all bound to the same intent
+ * @dev attestation.data is `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`,
+ * signed under this deployment's EIP-712 domain. settlementData is opaque here and to OrchestratorV4; the
+ * settlement policy decodes it.
  * @dev The attestation service derives the nullifiers and owns what they mean. It must scope each one to its
  * payment method, keep the derivation of every existing identifier kind unchanged so settled payments stay
  * spent, and give every proof route for a transfer a common nullifier. This contract does not hash or interpret
@@ -37,12 +34,15 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
 
     /* ============ Constants ============ */
 
-    uint256 private constant MAX_TIMESTAMP_BUFFER = 48 * 60 * 60 * 1000; // 48 hours, in milliseconds
+    // Max timestamp buffer
+    uint256 private constant MAX_TIMESTAMP_BUFFER = 48 * 60 * 60 * 1000; // 48 hours
 
+    // EIP-712 Domain Separator
     bytes32 private constant DOMAIN_TYPEHASH = keccak256(
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
     );
 
+    // EIP-712 Type Hash for PaymentAttestation
     bytes32 private constant PAYMENT_ATTESTATION_TYPEHASH = keccak256(
         "PaymentAttestation(bytes32 intentHash,uint256 releaseAmount,bytes32 dataHash)"
     );
@@ -55,35 +55,66 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
 
     /* ============ State Variables ============ */
 
+    // EIP-712 Domain Separator (computed once at deployment)
     bytes32 public immutable DOMAIN_SEPARATOR;
 
     /// @inheritdoc IPaymentVerifierV3
     IAttestationVerifier public override heldAttestationVerifier;
 
+    /* ============ Events ============ */
+
+    /**
+     * @notice Capture and emit payment details for offchain reconciliation
+     */
+    event PaymentVerified(
+        bytes32 indexed intentHash,
+        bytes32 indexed method,
+        bytes32 indexed currency,
+        uint256 amount,
+        uint256 timestamp,
+        bytes32 paymentId,
+        bytes32 payeeId
+    );
+
+    /* ============ Structs ============ */
+
+    struct PaymentAttestation {
+        bytes32 intentHash;       // Binds the payment to the intent on Orchestrator
+        uint256 releaseAmount;    // Final token amount to release on-chain after FX
+        bytes32 dataHash;         // Hash of the additional data to verify integrity
+        bytes[] signatures;       // Array of signatures from witnesses
+        bytes data;               // Data for verification
+        bytes metadata;           // Additional metadata; isn't signed by the witnesses
+    }
+
     /* ============ Constructor ============ */
 
     /**
-     * @param _orchestratorRegistry Registry of orchestrators allowed to fulfil.
-     * @param _nullifierRegistry NullifierRegistryV3, declared through the V2 interface the shared base uses; it exposes
-     * `isNullified`, `addNullifier` and `intentHashByNullifier` with the same signatures.
-     * @param _attestationVerifier Verifier for fulfilment proofs.
-     * @param _heldAttestationVerifier Verifier for held proofs; any key it trusts can end holds early.
+     * @dev `_nullifierRegistry` is a NullifierRegistryV3, declared through the V2 interface the shared base uses.
+     * The base calls only `isNullified` and `addNullifier`, which V3 exposes with the same signatures; the
+     * V2-only views do not exist there. Held proofs also read V3 bindings through `intentHashByNullifier`.
      */
     constructor(
         IOrchestratorRegistry _orchestratorRegistry,
         INullifierRegistryV2 _nullifierRegistry,
         IAttestationVerifier _attestationVerifier,
         IAttestationVerifier _heldAttestationVerifier
-    ) BaseUnifiedPaymentVerifierV3(_orchestratorRegistry, _nullifierRegistry, _attestationVerifier) {
+    ) BaseUnifiedPaymentVerifierV3(
+        _orchestratorRegistry,
+        _nullifierRegistry,
+        _attestationVerifier
+    ) {
         require(address(_heldAttestationVerifier).code.length != 0, "UPV: Invalid held attestation verifier");
         heldAttestationVerifier = _heldAttestationVerifier;
+
+        // Compute EIP-712 domain separator
         DOMAIN_SEPARATOR = keccak256(
             abi.encode(
                 DOMAIN_TYPEHASH,
-                keccak256(bytes("UnifiedPaymentVerifier")),
-                keccak256(bytes("1")),
-                block.chainid,
-                address(this)
+                keccak256(bytes("UnifiedPaymentVerifier")), // name
+                keccak256(bytes("1")),                      // version
+                block.chainid,                              // chainId
+                address(this)                               // verifyingContract
             )
         );
     }
@@ -91,35 +122,50 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
     /* ============ External Functions ============ */
 
     /**
-     * ONLY ORCHESTRATOR: Verifies the payment proof that fulfils an OrchestratorV4 intent and spends its nullifiers.
-     * @param _verifyPaymentData The intent being fulfilled and its payment proof.
-     * @return result Verified fields; the release amount is capped at the intent amount.
-     * @return settlementData Signed settlement data, returned uninterpreted.
+     * ONLY ORCHESTRATOR: Verifies a standardized payment attestation generated by the attestation service.
+     * NOTE: This contract has write permissions on nullifier registry, and nullifies the payment after verification.
+     * Hence only Orchestrator can call this function to prevent griefing.
+     *
+     * @param _verifyPaymentData Payment proof and intent details required for verification
+     * @return result Fully static verified result with the V1 three-word prefix and uncapped attested amount
+     * @return settlementData Signed settlement data, returned uninterpreted
+     * @dev Ensure the orchestrator verifies the intent exists before calling this function
      */
-    function verifyPayment(VerifyPaymentData calldata _verifyPaymentData)
+    function verifyPayment(
+        IPaymentVerifierV2.VerifyPaymentData calldata _verifyPaymentData
+    )
         external
         override
         onlyOrchestrator()
-        returns (PaymentVerificationResultV2 memory result, bytes memory settlementData)
+        returns (IPaymentVerifierV2.PaymentVerificationResultV2 memory result, bytes memory settlementData)
     {
+        PaymentAttestation memory attestation = _decodeAttestation(_verifyPaymentData);
+
+        PaymentDetails memory paymentDetails;
+        IntentSnapshot memory intentSnapshot;
         bytes32[] memory nullifiers;
-        (result, settlementData, nullifiers) =
-            _verify(_verifyPaymentData, attestationVerifier, PAYMENT_ATTESTATION_TYPEHASH);
-        _validateAgainstLiveIntent(result.intent);
+        (paymentDetails, intentSnapshot, settlementData, nullifiers) = _decodeAttestationPayload(attestation.data);
+        _validatePaymentFields(paymentDetails, intentSnapshot, nullifiers);
 
-        for (uint256 i = 0; i < nullifiers.length; i++) {
-            _validateAndAddNullifier(nullifiers[i], result.intentHash);
-        }
+        _validateIntentSnapshot(_verifyPaymentData.intentHash, intentSnapshot, true);
 
-        emit PaymentVerified(
-            result.intentHash,
-            result.payment.method,
-            result.payment.currency,
-            result.payment.amount,
-            result.payment.timestamp,
-            result.payment.paymentId,
-            result.payment.payeeId
-        );
+        bool isValid = _verifyAttestation(attestation, attestationVerifier, PAYMENT_ATTESTATION_TYPEHASH);
+        require(isValid, "UPV: Invalid attestation");
+
+        // Nullify the payment to prevent double-spending
+        _nullifyPayment(nullifiers, attestation.intentHash);
+
+        _emitPaymentDetails(attestation.intentHash, paymentDetails);
+
+        uint256 releaseAmount = _calculateReleaseAmount(attestation.releaseAmount, intentSnapshot.amount);
+        result = IPaymentVerifierV2.PaymentVerificationResultV2({
+            success: true,
+            intentHash: attestation.intentHash,
+            releaseAmount: releaseAmount,
+            attestedReleaseAmount: attestation.releaseAmount,
+            payment: paymentDetails,
+            intent: intentSnapshot
+        });
     }
 
     /// @inheritdoc IPaymentVerifierV3
@@ -129,11 +175,20 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
         returns (PaymentVerificationResultV2 memory result, bytes memory settlementData)
     {
         require(_verifyPaymentData.intentHash != bytes32(0), "UPV: Invalid intent hash");
+        PaymentAttestation memory attestation = _decodeAttestation(_verifyPaymentData);
         bytes32[] memory nullifiers;
-        (result, settlementData, nullifiers) =
-            _verify(_verifyPaymentData, heldAttestationVerifier, HELD_PAYMENT_ATTESTATION_TYPEHASH);
-        _bindToFulfilledIntent(nullifiers, result.intentHash);
+        (result.payment, result.intent, settlementData, nullifiers) = _decodeAttestationPayload(attestation.data);
+        _validatePaymentFields(result.payment, result.intent, nullifiers);
+        _validateIntentSnapshot(_verifyPaymentData.intentHash, result.intent, false);
 
+        bool isValid = _verifyAttestation(attestation, heldAttestationVerifier, HELD_PAYMENT_ATTESTATION_TYPEHASH);
+        require(isValid, "UPV: Invalid attestation");
+        _bindToFulfilledIntent(nullifiers, attestation.intentHash);
+
+        result.success = true;
+        result.intentHash = attestation.intentHash;
+        result.releaseAmount = _calculateReleaseAmount(attestation.releaseAmount, result.intent.amount);
+        result.attestedReleaseAmount = attestation.releaseAmount;
         emit HeldPaymentVerified(
             result.intentHash,
             result.payment.method,
@@ -161,80 +216,142 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
 
     /* ============ Internal Functions ============ */
 
-    /**
-     * Decodes the proof and checks everything both paths require: its fields, its snapshot's own consistency and
-     * its signature over `_typehash` under `_verifier`. Checks nothing about the intent's state.
-     */
-    function _verify(VerifyPaymentData calldata _verifyPaymentData, IAttestationVerifier _verifier, bytes32 _typehash)
-        internal
-        view
-        returns (PaymentVerificationResultV2 memory result, bytes memory settlementData, bytes32[] memory nullifiers)
+    function _decodeAttestation(IPaymentVerifierV2.VerifyPaymentData calldata _verifyPaymentData)
+        internal pure returns (PaymentAttestation memory attestation)
     {
-        PaymentAttestation memory attestation = abi.decode(_verifyPaymentData.paymentProof, (PaymentAttestation));
+        attestation = abi.decode(_verifyPaymentData.paymentProof, (PaymentAttestation));
         require(attestation.intentHash == _verifyPaymentData.intentHash, "UPV: Attestation hash mismatch");
         require(attestation.releaseAmount != 0, "UPV: Invalid release amount");
-
-        PaymentDetails memory payment;
-        IntentSnapshot memory snapshot;
-        (payment, snapshot, settlementData, nullifiers) =
-            abi.decode(attestation.data, (PaymentDetails, IntentSnapshot, bytes, bytes32[]));
-        require(isPaymentMethod[payment.method], "UPV: Invalid payment method");
-        require(payment.method == snapshot.paymentMethod, "UPV: Payment method mismatch");
-        require(payment.paymentId != bytes32(0), "UPV: Invalid payment ID");
-        require(payment.amount != 0, "UPV: Invalid payment amount");
-        require(payment.currency != bytes32(0), "UPV: Invalid payment currency");
-        require(nullifiers.length != 0, "UPV: No nullifiers");
-        require(snapshot.intentHash == attestation.intentHash, "UPV: Snapshot hash mismatch");
-        require(snapshot.timestampBuffer <= MAX_TIMESTAMP_BUFFER, "UPV: Snapshot timestamp buffer exceeds maximum");
-
-        require(keccak256(attestation.data) == attestation.dataHash, "UPV: Data hash mismatch");
-        require(
-            _verifier.verify(_digest(attestation, _typehash), attestation.signatures, attestation.data),
-            "UPV: Invalid attestation"
-        );
-
-        result = PaymentVerificationResultV2({
-            success: true,
-            intentHash: attestation.intentHash,
-            releaseAmount: Math.min(attestation.releaseAmount, snapshot.amount),
-            attestedReleaseAmount: attestation.releaseAmount,
-            payment: payment,
-            intent: snapshot
-        });
     }
 
-    function _digest(PaymentAttestation memory _attestation, bytes32 _typehash) internal view returns (bytes32) {
-        bytes32 structHash = keccak256(
-            abi.encode(
-                _typehash,
-                _attestation.intentHash,
-                _attestation.releaseAmount,
-                _attestation.dataHash
-            )
-        );
-        return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash));
+    function _decodeAttestationPayload(bytes memory paymentData)
+        internal
+        pure
+        returns (
+            PaymentDetails memory paymentDetails,
+            IntentSnapshot memory intentSnapshot,
+            bytes memory settlementData,
+            bytes32[] memory nullifiers
+        )
+    {
+        (paymentDetails, intentSnapshot, settlementData, nullifiers) =
+            abi.decode(paymentData, (PaymentDetails, IntentSnapshot, bytes, bytes32[]));
+    }
+
+    function _validatePaymentFields(
+        PaymentDetails memory paymentDetails,
+        IntentSnapshot memory intentSnapshot,
+        bytes32[] memory nullifiers
+    ) internal view {
+        require(isPaymentMethod[paymentDetails.method], "UPV: Invalid payment method");
+        require(paymentDetails.method == intentSnapshot.paymentMethod, "UPV: Payment method mismatch");
+        require(paymentDetails.paymentId != bytes32(0), "UPV: Invalid payment ID");
+        require(paymentDetails.amount != 0, "UPV: Invalid payment amount");
+        require(paymentDetails.currency != bytes32(0), "UPV: Invalid payment currency");
+        require(nullifiers.length != 0, "UPV: No nullifiers");
     }
 
     /**
-     * Checks the signed snapshot against the calling OrchestratorV4's live intent. Older orchestrators ignore the
-     * signed settlement data, so they are refused.
+     * Verifies the EIP-712 attestation using the attestation verifier. Also verifies the integrity of the
+     * verify payment data using the data hash attached to the attestation.
      */
-    function _validateAgainstLiveIntent(IntentSnapshot memory _snapshot) internal view {
-        require(
-            ERC165Checker.supportsInterface(msg.sender, type(IOrchestratorV4).interfaceId),
-            "UPV: Unsupported orchestrator"
+    function _verifyAttestation(
+        PaymentAttestation memory attestation,
+        IAttestationVerifier verifier,
+        bytes32 typehash
+    ) internal view returns (bool) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                typehash,
+                attestation.intentHash,
+                attestation.releaseAmount,
+                attestation.dataHash
+            )
         );
-        IOrchestratorV4.Intent memory intent = IOrchestratorV4(msg.sender).getIntent(_snapshot.intentHash);
-        bytes32 payerCommitmentHash = intent.payerCommitment.length == 0 ? bytes32(0) : keccak256(intent.payerCommitment);
 
-        require(_snapshot.payeeDetails == intent.payeeId, "UPV: Snapshot payee mismatch");
-        require(_snapshot.amount == intent.amount, "UPV: Snapshot amount mismatch");
-        require(_snapshot.paymentMethod == intent.paymentMethod, "UPV: Snapshot method mismatch");
-        require(_snapshot.fiatCurrency == intent.fiatCurrency, "UPV: Snapshot currency mismatch");
-        require(_snapshot.conversionRate == intent.conversionRate, "UPV: Snapshot rate mismatch");
-        require(_snapshot.signalTimestamp == intent.timestamp, "UPV: Snapshot timestamp mismatch");
-        require(_snapshot.payerCommitmentHash == payerCommitmentHash, "UPV: Snapshot payer commitment mismatch");
-        require(_snapshot.owner == intent.owner, "UPV: Snapshot owner mismatch");
+        bytes32 digest = keccak256(
+            abi.encodePacked(
+                "\x19\x01",
+                DOMAIN_SEPARATOR,
+                structHash
+            )
+        );
+
+        // Verify data integrity - the data hash must match what was signed
+        require(
+            keccak256(attestation.data) == attestation.dataHash,
+            "UPV: Data hash mismatch"
+        );
+
+        bool isValid = verifier.verify(
+            digest,
+            attestation.signatures,
+            attestation.data
+        );
+
+        return isValid;
+    }
+
+    /**
+     * Reads intent data from the Orchestrator and checks them against the intent data provided by the
+     * attestation verifier.
+     */
+    function _validateIntentSnapshot(
+        bytes32 intentHash,
+        IntentSnapshot memory snapshot,
+        bool checkLiveIntent
+    ) internal view {
+        require(snapshot.intentHash == intentHash, "UPV: Snapshot hash mismatch");
+
+        if (checkLiveIntent) {
+            require(ERC165Checker.supportsInterface(msg.sender, type(IOrchestratorV4).interfaceId), "UPV: Unsupported orchestrator");
+            IOrchestratorV4.Intent memory intentV4 = IOrchestratorV4(msg.sender).getIntent(intentHash);
+            _validateSnapshotAgainstIntent(
+                snapshot,
+                intentV4.payeeId,
+                intentV4.amount,
+                intentV4.paymentMethod,
+                intentV4.fiatCurrency,
+                intentV4.conversionRate,
+                intentV4.timestamp,
+                intentV4.payerCommitment.length == 0 ? bytes32(0) : keccak256(intentV4.payerCommitment),
+                intentV4.owner
+            );
+        }
+
+        require(snapshot.timestampBuffer <= MAX_TIMESTAMP_BUFFER, "UPV: Snapshot timestamp buffer exceeds maximum");
+    }
+
+    function _validateSnapshotAgainstIntent(
+        IntentSnapshot memory snapshot,
+        bytes32 payeeId,
+        uint256 amount,
+        bytes32 paymentMethod,
+        bytes32 fiatCurrency,
+        uint256 conversionRate,
+        uint256 signalTimestamp,
+        bytes32 payerCommitmentHash,
+        address intentOwner
+    ) internal pure {
+        require(snapshot.payeeDetails == payeeId, "UPV: Snapshot payee mismatch");
+        require(snapshot.amount == amount, "UPV: Snapshot amount mismatch");
+        require(snapshot.paymentMethod == paymentMethod, "UPV: Snapshot method mismatch");
+        require(snapshot.fiatCurrency == fiatCurrency, "UPV: Snapshot currency mismatch");
+        require(snapshot.conversionRate == conversionRate, "UPV: Snapshot rate mismatch");
+        require(snapshot.signalTimestamp == signalTimestamp, "UPV: Snapshot timestamp mismatch");
+        require(snapshot.payerCommitmentHash == payerCommitmentHash, "UPV: Snapshot payer commitment mismatch");
+        require(snapshot.owner == intentOwner, "UPV: Snapshot owner mismatch");
+    }
+
+    /**
+     * Nullifies a payment to prevent double-spending
+     * @dev Consumes every signed nullifier for the intent. One spent or repeated nullifier reverts the whole
+     * settlement, so no nullifier of a rejected payment is consumed.
+     */
+    function _nullifyPayment(bytes32[] memory nullifiers, bytes32 intentHash) internal {
+        for (uint256 i = 0; i < nullifiers.length; i++) {
+            _validateAndAddNullifier(nullifiers[i], intentHash);
+        }
     }
 
     /**
@@ -254,5 +371,30 @@ contract PaymentVerifier is IPaymentVerifierV3, BaseUnifiedPaymentVerifierV3 {
                 _validateAndAddNullifier(_nullifiers[i], _intentHash);
             }
         }
+    }
+
+    /**
+     * Calculates the release amount for an intent by capping the release amount to the intent amount
+     */
+    function _calculateReleaseAmount(uint256 releaseAmount, uint256 intentAmount) internal pure returns (uint256) {
+        if (releaseAmount > intentAmount) {
+            return intentAmount;
+        }
+        return releaseAmount;
+    }
+
+    /**
+     * Emits the payment details for offchain reconciliation
+     */
+    function _emitPaymentDetails(bytes32 intentHash, PaymentDetails memory paymentDetails) internal {
+        emit PaymentVerified(
+            intentHash,                 // Tie the payment details to the intent hash
+            paymentDetails.method,
+            paymentDetails.currency,
+            paymentDetails.amount,
+            paymentDetails.timestamp,
+            paymentDetails.paymentId,
+            paymentDetails.payeeId
+        );
     }
 }

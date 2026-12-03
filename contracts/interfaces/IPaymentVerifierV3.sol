@@ -9,28 +9,6 @@ import { IPaymentVerifierV2 } from "./IPaymentVerifierV2.sol";
  * a fresh proof of an already fulfilled order's payment.
  */
 interface IPaymentVerifierV3 is IPaymentVerifierV2 {
-    /// @dev `paymentProof` is `abi.encode(PaymentAttestation)`; `data` is
-    /// `abi.encode(PaymentDetails, IntentSnapshot, bytes settlementData, bytes32[] nullifiers)`.
-    struct PaymentAttestation {
-        bytes32 intentHash;       // Binds the payment to the intent on Orchestrator
-        uint256 releaseAmount;    // Final token amount to release on-chain after FX
-        bytes32 dataHash;         // Hash of the additional data to verify integrity
-        bytes[] signatures;       // Array of signatures from witnesses
-        bytes data;               // Data for verification
-        bytes metadata;           // Additional metadata; isn't signed by the witnesses
-    }
-
-    /// @notice Emitted for every payment verified at fulfilment, for offchain reconciliation.
-    event PaymentVerified(
-        bytes32 indexed intentHash,
-        bytes32 indexed method,
-        bytes32 indexed currency,
-        uint256 amount,
-        uint256 timestamp,
-        bytes32 paymentId,
-        bytes32 payeeId
-    );
-
     /// @notice Emitted for every fresh proof of a fulfilled order's payment. Not a second payment: a reconciler that
     /// counts payments counts `PaymentVerified` only.
     event HeldPaymentVerified(

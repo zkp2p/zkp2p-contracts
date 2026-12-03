@@ -16,9 +16,9 @@ import {INullifierRegistryV3} from "contracts/interfaces/INullifierRegistryV3.so
 import {IOrchestratorV2} from "contracts/interfaces/IOrchestratorV2.sol";
 import {IOrchestratorV4} from "contracts/interfaces/IOrchestratorV4.sol";
 import {IPaymentVerifierV2} from "contracts/interfaces/IPaymentVerifierV2.sol";
-import {IPaymentVerifierV3} from "contracts/interfaces/IPaymentVerifierV3.sol";
 import {IPostIntentHookV2} from "contracts/interfaces/IPostIntentHookV2.sol";
 import {IReferralFee} from "contracts/interfaces/IReferralFee.sol";
+import {FailingAttestationVerifier} from "../../mocks/FailingAttestationVerifier.sol";
 import {
     UnifiedPaymentVerifierV4CallerHarness,
     UnifiedPaymentVerifierV4V4CallerHarness
@@ -175,8 +175,8 @@ contract PaymentVerifierTest is Test {
     }
 
     function test_SignedNullifierListCannotBeExtendedOrTrimmed() public {
-        IPaymentVerifierV3.PaymentAttestation memory attestation = abi.decode(
-            _proof(INTENT_A, _keys(DAY0_KEY, SHARED_KEY), "", ENCLAVE_KEY), (IPaymentVerifierV3.PaymentAttestation)
+        PaymentVerifier.PaymentAttestation memory attestation = abi.decode(
+            _proof(INTENT_A, _keys(DAY0_KEY, SHARED_KEY), "", ENCLAVE_KEY), (PaymentVerifier.PaymentAttestation)
         );
         attestation.data = abi.encode(_payment(PAYMENT_ID), _snapshot(INTENT_A), bytes(""), _keys(DAY0_KEY));
         vm.expectRevert("UPV: Data hash mismatch");
@@ -257,6 +257,32 @@ contract PaymentVerifierTest is Test {
             caller.setIntent(INTENT_A, intent);
             _expectFulfilFailure(_proof(INTENT_A, AMOUNT, payment, _snapshot(INTENT_A)), reasons[i]);
         }
+        assertFalse(nullifierRegistry.isNullified(DAY0_KEY));
+    }
+
+    function test_BothPathsRejectFalseAttestationVerifierResult() public {
+        _fulfil(INTENT_A, _proof(INTENT_A, _keys(DAY0_KEY), "", ENCLAVE_KEY));
+        FailingAttestationVerifier rejecting = new FailingAttestationVerifier();
+        verifier.setAttestationVerifier(address(rejecting));
+        verifier.setHeldAttestationVerifier(address(rejecting));
+
+        bytes memory fulfilProof = _proof(INTENT_B, _keys(OTHER_KEY), "", ENCLAVE_KEY);
+        vm.expectRevert("UPV: Invalid attestation");
+        _fulfil(INTENT_B, fulfilProof);
+
+        bytes memory heldProof = _heldProof(INTENT_A, _keys(FRESH_KEY, DAY0_KEY), abi.encode(uint256(0)));
+        vm.expectRevert("UPV: Invalid attestation");
+        _verifyHeld(INTENT_A, heldProof);
+
+        assertFalse(nullifierRegistry.isNullified(OTHER_KEY));
+        assertFalse(nullifierRegistry.isNullified(FRESH_KEY));
+    }
+
+    function test_FulfilmentChecksLiveIntentBeforeSignature() public {
+        IOrchestratorV4.Intent memory intent = _intent();
+        intent.amount += 1;
+        caller.setIntent(INTENT_A, intent);
+        _expectFulfilFailure(_proof(INTENT_A, _keys(DAY0_KEY), "", 0xBAD), "UPV: Snapshot amount mismatch");
         assertFalse(nullifierRegistry.isNullified(DAY0_KEY));
     }
 
@@ -468,9 +494,9 @@ contract PaymentVerifierTest is Test {
         vm.expectRevert("UPV: No nullifiers");
         _verifyHeld(INTENT_A, proof);
 
-        IPaymentVerifierV3.PaymentAttestation memory attestation = abi.decode(
+        PaymentVerifier.PaymentAttestation memory attestation = abi.decode(
             _signHeld(INTENT_A, AMOUNT, abi.encode(payment, snapshot, bytes(""), keys), ENCLAVE_KEY),
-            (IPaymentVerifierV3.PaymentAttestation)
+            (PaymentVerifier.PaymentAttestation)
         );
         attestation.data = abi.encode(payment, snapshot, bytes(""), _keys(DAY0_KEY));
         vm.expectRevert("UPV: Data hash mismatch");
@@ -705,7 +731,7 @@ contract PaymentVerifierTest is Test {
         bytes[] memory signatures = new bytes[](1);
         signatures[0] = abi.encodePacked(r, s, v);
         return abi.encode(
-            IPaymentVerifierV3.PaymentAttestation({
+            PaymentVerifier.PaymentAttestation({
                 intentHash: intentHash,
                 releaseAmount: releaseAmount,
                 dataHash: dataHash,
