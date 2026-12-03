@@ -160,7 +160,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /// @inheritdoc IDisputeProtectionPolicyV3
     function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external override nonReentrant {
         for (uint256 i = 0; i < _attestations.length; i++) {
-            (bool skipped, SkipReason reason) = _disputeSkip(_attestations[i]);
+            (bool skipped, SkipReason reason) = _shouldSkipDispute(_attestations[i]);
             if (skipped) {
                 emit DisputeSkipped(_attestations[i].intentHash, reason);
             } else {
@@ -188,8 +188,8 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             compensatedAmount = _shareOf(lockAmount, protection.releaseAmount, details.paymentAmount);
             if (compensatedAmount == 0) revert ZeroClaim();
         }
-        // `_disputeSkip` has already skipped a second share dispute and a share that would leave a remainder at or
-        // after maturity, which the vault could not relock.
+        // `_shouldSkipDispute` has already ruled out a second share dispute and a share that would leave a
+        // remainder at or after maturity, which the vault could not relock.
         uint256 remainder = lockAmount - compensatedAmount;
 
         if (remainder == 0) {
@@ -231,7 +231,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             if (msg.sender != depositor) revert UnauthorizedDepositor(intentHash, msg.sender);
 
             emit ProtectionWaived(intentHash, depositor);
-            _closeAndPay(intentHash, protection.deferredPayout);
+            _closeProtection(intentHash, protection.deferredPayout);
         }
     }
 
@@ -244,7 +244,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             bytes32 intentHash = _intentHashes[i];
             ProtectionRecord storage protection = protections[intentHash];
             (, uint256 lockAmount, uint64 maturesAt) = stakeVault.locks(intentHash);
-            (bool skipped, SkipReason reason) = _backingSkip(protection, maturesAt);
+            (bool skipped, SkipReason reason) = _shouldSkipBacking(protection, maturesAt);
             if (skipped) {
                 emit BackingSkipped(intentHash, reason);
                 continue;
@@ -322,10 +322,11 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             return;
         }
 
-        _closeAndPay(_intentHash, protection.deferredPayout);
+        _closeProtection(_intentHash, protection.deferredPayout);
     }
 
-    function _closeAndPay(bytes32 _intentHash, bool _deferredPayout) internal {
+    /// @dev Deletes the record, calls payOutLock for a deferred payout or unlockStake for stake, then emits ProtectionReleased.
+    function _closeProtection(bytes32 _intentHash, bool _deferredPayout) internal {
         delete protections[_intentHash];
         if (_deferredPayout) {
             stakeVault.payOutLock(_intentHash);
@@ -337,7 +338,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
 
     /// @dev Whether a batch entry describes a hold that can no longer take it, as another transaction may have left it.
     /// The entry is not verified yet, and a skip changes nothing.
-    function _disputeSkip(IDisputeVerifier.DisputeAttestation calldata _attestation)
+    function _shouldSkipDispute(IDisputeVerifier.DisputeAttestation calldata _attestation)
         internal view returns (bool skipped, SkipReason reason)
     {
         ProtectionRecord storage protection = protections[_attestation.intentHash];
@@ -354,7 +355,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /// @dev Whether stake can no longer replace a hold's deferred payout.
-    function _backingSkip(ProtectionRecord storage _protection, uint64 _maturesAt)
+    function _shouldSkipBacking(ProtectionRecord storage _protection, uint64 _maturesAt)
         internal view returns (bool skipped, SkipReason reason)
     {
         if (_protection.depositor == address(0)) return (true, SkipReason.STALE);
@@ -378,7 +379,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         bytes32 intentHash = _proof.intentHash;
         ProtectionRecord storage protection = protections[intentHash];
         (,, uint64 maturesAt) = stakeVault.locks(intentHash);
-        (bool skipped, SkipReason reason) = _proofSkip(protection, maturesAt);
+        (bool skipped, SkipReason reason) = _shouldSkipProof(protection, maturesAt);
         if (skipped) {
             emit ProofSkipped(intentHash, reason);
             return;
@@ -403,7 +404,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         uint64 releaseAt = uint64(block.timestamp + window);
         emit HeldPaymentProven(intentHash, releaseAt);
         if (window == 0) {
-            _closeAndPay(intentHash, protection.deferredPayout);
+            _closeProtection(intentHash, protection.deferredPayout);
         } else {
             protection.releaseAt = releaseAt;
         }
@@ -411,7 +412,7 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
 
     /// @dev Skip verification when no protection is open, a share dispute fixed the remainder's maturity,
     /// or the hold is already due.
-    function _proofSkip(ProtectionRecord storage _protection, uint64 _maturesAt)
+    function _shouldSkipProof(ProtectionRecord storage _protection, uint64 _maturesAt)
         internal view returns (bool skipped, SkipReason reason)
     {
         if (_protection.depositor == address(0)) return (true, SkipReason.STALE);
