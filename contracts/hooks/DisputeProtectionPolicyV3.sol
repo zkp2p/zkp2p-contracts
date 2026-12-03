@@ -2,13 +2,13 @@
 
 pragma solidity ^0.8.18;
 
+import {IIntentSettlementPolicy} from "../interfaces/IIntentSettlementPolicy.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {IDisputeProtectionPolicyV3} from "../interfaces/IDisputeProtectionPolicyV3.sol";
 import {IDisputeVerifier} from "../interfaces/IDisputeVerifier.sol";
-import {IIntentSettlementPolicy} from "../interfaces/IIntentSettlementPolicy.sol";
 import {INullifierRegistry} from "../interfaces/INullifierRegistry.sol";
 import {IOrchestratorRegistry} from "../interfaces/IOrchestratorRegistry.sol";
 import {IPaymentVerifierV3} from "../interfaces/IPaymentVerifierV3.sol";
@@ -153,18 +153,18 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     /// @inheritdoc IDisputeProtectionPolicyV3
     function release(bytes32[] calldata _intentHashes) external override nonReentrant {
         for (uint256 i = 0; i < _intentHashes.length; i++) {
-            bytes32 intentHash = _intentHashes[i];
-            ProtectionRecord storage protection = protections[intentHash];
-            if (protection.depositor == address(0)) {
-                emit ReleaseSkipped(intentHash, SkipReason.STALE);
-                continue;
-            }
+            _release(_intentHashes[i]);
+        }
+    }
 
-            (,, uint64 maturesAt) = stakeVault.locks(intentHash);
-            if (block.timestamp < _dueAt(protection, maturesAt)) {
-                emit ReleaseSkipped(intentHash, SkipReason.NOT_DUE);
-            } else if (!_tryPayOut(intentHash)) {
-                emit PayoutFailed(intentHash);
+    /// @inheritdoc IDisputeProtectionPolicyV3
+    function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external override nonReentrant {
+        for (uint256 i = 0; i < _attestations.length; i++) {
+            (bool skipped, SkipReason reason) = _disputeSkip(_attestations[i]);
+            if (skipped) {
+                emit DisputeSkipped(_attestations[i].intentHash, reason);
+            } else {
+                _submitDispute(_attestations[i]);
             }
         }
     }
@@ -213,18 +213,6 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
             stakeVault.payOutLock(intentHash);
             stakeVault.lockStake(msg.sender, intentHash, backing, maturesAt);
             emit ProtectionBacked(intentHash, msg.sender, backing);
-        }
-    }
-
-    /// @inheritdoc IDisputeProtectionPolicyV3
-    function submitDisputes(IDisputeVerifier.DisputeAttestation[] calldata _attestations) external override nonReentrant {
-        for (uint256 i = 0; i < _attestations.length; i++) {
-            (bool skipped, SkipReason reason) = _disputeSkip(_attestations[i]);
-            if (skipped) {
-                emit DisputeSkipped(_attestations[i].intentHash, reason);
-            } else {
-                _submitDispute(_attestations[i]);
-            }
         }
     }
 
@@ -278,6 +266,22 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
     }
 
     /* ============ Internal Functions ============ */
+
+    function _release(bytes32 _intentHash) internal {
+        ProtectionRecord storage protection = protections[_intentHash];
+        if (protection.depositor == address(0)) {
+            emit ReleaseSkipped(_intentHash, SkipReason.STALE);
+            return;
+        }
+
+        (,, uint64 maturesAt) = stakeVault.locks(_intentHash);
+        if (block.timestamp < _dueAt(protection, maturesAt)) {
+            emit ReleaseSkipped(_intentHash, SkipReason.NOT_DUE);
+            return;
+        }
+
+        if (!_tryPayOut(_intentHash)) emit PayoutFailed(_intentHash);
+    }
 
     /// @dev Reads the claim from the `DisputeDetails` head of the evidence data. The verifier has already checked
     /// that data against the signed hash, and `DisputeDetails` is static, so it is the head of every layout a
@@ -448,12 +452,12 @@ contract DisputeProtectionPolicyV3 is IDisputeProtectionPolicyV3, Ownable2Step, 
         return Math.mulDiv(_lockAmount, Math.min(_claim, _releaseAmount), _releaseAmount, Math.Rounding.Up);
     }
 
-    function _maturity(uint64 _window) internal view returns (uint64) {
-        return uint64(block.timestamp) + _window;
-    }
-
     function _validateDependency(address _dependency) internal view {
         if (_dependency == address(0)) revert ZeroAddress();
         if (_dependency.code.length == 0) revert InvalidContract(_dependency);
+    }
+
+    function _maturity(uint64 _window) internal view returns (uint64) {
+        return uint64(block.timestamp) + _window;
     }
 }
