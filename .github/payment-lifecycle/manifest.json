@@ -1,0 +1,3391 @@
+{
+  "repo": "zkp2p/zkp2p-contracts",
+  "commit": "0c70cc8ac126b49d3aced4728080780c0c9b27f0",
+  "surface": [
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IOrchestratorV4.sol",
+      "contract": "OrchestratorV4",
+      "values": [
+        "EscrowRegistryUpdated(address)",
+        "IntentFulfilled(bytes32,address,uint256,address)",
+        "IntentManagerFeeSnapshotted(bytes32,address,uint256)",
+        "IntentPayoutDeferred(bytes32,address,address,uint256)",
+        "IntentPruned(bytes32)",
+        "IntentReferralFeeDistributed(bytes32,address,uint256)",
+        "IntentSignaled(bytes32,address,uint256,bytes32,address,address,uint256,bytes32,uint256,uint256,bytes32,address)",
+        "ProtocolFeeRecipientUpdated(address)",
+        "ProtocolFeeUpdated(uint256)",
+        "SettlementPolicyUpdated(address,address)",
+        "SignalPolicyUpdated(address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/OrchestratorV4.sol",
+      "contract": "OrchestratorV4",
+      "values": [
+        "cancelIntent(bytes32)",
+        "cleanupOrphanedIntents(bytes32[])",
+        "extendIntent(bytes32,uint256)",
+        "fulfillIntent(FulfillIntentParams)",
+        "pauseOrchestrator()",
+        "pruneIntents(bytes32[])",
+        "releaseFundsToPayer(bytes32,uint256)",
+        "setEscrowRegistry(address)",
+        "setProtocolFee(uint256)",
+        "setProtocolFeeRecipient(address)",
+        "setSettlementPolicy(IIntentSettlementPolicy)",
+        "setSignalPolicy(IIntentSignalPolicy)",
+        "signalIntent(SignalIntentParams)",
+        "unpauseOrchestrator()"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IEscrowV2.sol",
+      "contract": "EscrowV2",
+      "values": [
+        "DepositAcceptingIntentsUpdated(uint256,bool)",
+        "DepositClosed(uint256,address)",
+        "DepositCurrencyAdded(uint256,bytes32,bytes32,uint256)",
+        "DepositDelegateRemoved(uint256,address)",
+        "DepositDelegateSet(uint256,address,address)",
+        "DepositFundsAdded(uint256,address,uint256)",
+        "DepositIntentAmountRangeUpdated(uint256,Range)",
+        "DepositMinConversionRateUpdated(uint256,bytes32,bytes32,uint256)",
+        "DepositOracleRateConfigRemoved(uint256,bytes32,bytes32)",
+        "DepositOracleRateConfigSet(uint256,bytes32,bytes32,address,bytes,int16,uint32)",
+        "DepositPaymentMethodActiveUpdated(uint256,bytes32,bool)",
+        "DepositPaymentMethodAdded(uint256,bytes32,bytes32,address)",
+        "DepositRateManagerCleared(uint256,address,bytes32)",
+        "DepositRateManagerSet(uint256,address,bytes32)",
+        "DepositReceived(uint256,address,IERC20,uint256,Range,address,address)",
+        "DepositRetainOnEmptyUpdated(uint256,bool)",
+        "DepositWithdrawn(uint256,address,uint256)",
+        "DustCollected(uint256,uint256,address)",
+        "DustRecipientUpdated(address)",
+        "DustThresholdUpdated(uint256)",
+        "FundsLocked(uint256,bytes32,uint256,uint256)",
+        "FundsUnlocked(uint256,bytes32,uint256)",
+        "FundsUnlockedAndTransferred(uint256,bytes32,uint256,uint256,address)",
+        "IntentExpirationPeriodUpdated(uint256)",
+        "IntentExpiryExtended(uint256,bytes32,uint256)",
+        "MaxIntentsPerDepositUpdated(uint256)",
+        "MinDepositAmountSet(uint256)",
+        "OrchestratorRegistryUpdated(address)",
+        "OrchestratorUpdated(address)",
+        "PaymentVerifierRegistryUpdated(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/EscrowV2.sol",
+      "contract": "EscrowV2",
+      "values": [
+        "addCurrencies(uint256,bytes32,Currency[])",
+        "addFunds(uint256,uint256)",
+        "addPaymentMethods(uint256,bytes32[],DepositPaymentMethodData[],Currency[][])",
+        "clearRateManager(uint256)",
+        "createDeposit(CreateDepositParams)",
+        "deactivateCurrenciesBatch(uint256,bytes32[],bytes32[][])",
+        "deactivateCurrency(uint256,bytes32,bytes32)",
+        "depositTo(address,CreateDepositParams)",
+        "extendIntentExpiry(uint256,bytes32,uint256)",
+        "lockFunds(uint256,bytes32,uint256)",
+        "pauseEscrow()",
+        "pruneExpiredIntents(uint256)",
+        "removeDelegate(uint256)",
+        "removeFunds(uint256,uint256)",
+        "removeOracleRateConfig(uint256,bytes32,bytes32)",
+        "setAcceptingIntents(uint256,bool)",
+        "setCurrencyMinRate(uint256,bytes32,bytes32,uint256)",
+        "setDelegate(uint256,address)",
+        "setDustRecipient(address)",
+        "setDustThreshold(uint256)",
+        "setIntentExpirationPeriod(uint256)",
+        "setIntentRange(uint256,Range)",
+        "setMaxIntentsPerDeposit(uint256)",
+        "setOracleRateConfig(uint256,bytes32,bytes32,OracleRateConfig)",
+        "setOracleRateConfigBatch(uint256,bytes32[],bytes32[][],OracleRateConfig[][])",
+        "setOrchestratorRegistry(address)",
+        "setPaymentMethodActive(uint256,bytes32,bool)",
+        "setPaymentVerifierRegistry(address)",
+        "setRateManager(uint256,address,bytes32)",
+        "setRetainOnEmpty(uint256,bool)",
+        "unlockAndTransferFunds(uint256,bytes32,uint256,address)",
+        "unlockFunds(uint256,bytes32)",
+        "unpauseEscrow()",
+        "updateCurrencyConfigBatch(uint256,bytes32[],CurrencyRateUpdate[][])",
+        "withdrawDeposit(uint256)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IIntentGuardian.sol",
+      "contract": "IntentGuardian",
+      "values": [
+        "ExtensionFeeBpsPerHourUpdated(uint256,uint256)",
+        "IntentExtended(address,uint256,bytes32,address,uint256,uint256)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/IntentGuardian.sol",
+      "contract": "IntentGuardian",
+      "values": [
+        "extendIntent(address,uint256,bytes32,uint256,uint256)",
+        "setExtensionFeeBpsPerHour(uint256)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IOrchestratorV3.sol",
+      "contract": "OrchestratorV3",
+      "values": [
+        "AllowMultipleIntentsUpdated(bool)",
+        "DepositPreIntentHookSet(address,uint256,address,address)",
+        "EscrowRegistryUpdated(address)",
+        "IntentFulfilled(bytes32,address,uint256,bool)",
+        "IntentLifecycleHookSnapshotted(bytes32,address)",
+        "IntentManagerFeeSnapshotted(bytes32,address,uint256)",
+        "IntentPruned(bytes32)",
+        "IntentReferralFeeDistributed(bytes32,address,uint256)",
+        "IntentSignaled(bytes32,address,uint256,bytes32,address,address,uint256,bytes32,uint256,uint256)",
+        "LifecycleHookUpdated(address,address)",
+        "ProtocolFeeRecipientUpdated(address)",
+        "ProtocolFeeUpdated(uint256)",
+        "RelayerRegistryUpdated(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/OrchestratorV3.sol",
+      "contract": "OrchestratorV3",
+      "values": [
+        "cancelIntent(bytes32)",
+        "cleanupOrphanedIntents(bytes32[])",
+        "fulfillIntent(FulfillIntentParams)",
+        "pauseOrchestrator()",
+        "pruneIntents(bytes32[])",
+        "releaseFundsToPayer(bytes32)",
+        "setAllowMultipleIntents(bool)",
+        "setDepositPreIntentHook(address,uint256,IPreIntentHook)",
+        "setEscrowRegistry(address)",
+        "setLifecycleHook(IIntentLifecycleHook)",
+        "setProtocolFee(uint256)",
+        "setProtocolFeeRecipient(address)",
+        "setRelayerRegistry(address)",
+        "signalIntent(SignalIntentParams)",
+        "unpauseOrchestrator()"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IStakeVault.sol",
+      "contract": "StakeVault",
+      "values": [
+        "ClaimCreated(bytes32,address,uint256,uint256)",
+        "ClaimWithdrawn(address,uint256)",
+        "ControllerAccepted(address,address)",
+        "ControllerInitialized(address)",
+        "ControllerProposalCancelled(address)",
+        "ControllerProposed(address,address,uint64)",
+        "LockFunded(bytes32,address,uint256,uint256)",
+        "StakeDeposited(address,uint256,uint256)",
+        "StakeLockIncreased(bytes32,address,uint256,uint256,uint256)",
+        "StakeLockResized(bytes32,address,uint256,uint256,uint64,uint64,uint256)",
+        "StakeLockResolved(bytes32,address,uint256,uint256,uint256,uint256)",
+        "StakeLocked(bytes32,address,uint256,uint64,uint256)",
+        "StakeOwnerSelected(address,address,address)",
+        "StakeUnlocked(bytes32,address,uint256,uint256)",
+        "StakeWithdrawn(address,uint256,uint256)",
+        "TakerAuthorizationUpdated(address,address,bool)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/StakeVault.sol",
+      "contract": "StakeVault",
+      "values": [
+        "acceptController()",
+        "cancelControllerProposal()",
+        "claim()",
+        "clearStakeOwner()",
+        "depositStake(uint256)",
+        "fundLock(address,bytes32,uint256,uint64)",
+        "increaseLock(bytes32,uint256)",
+        "initializeController(address)",
+        "lockStake(address,bytes32,uint256,uint64)",
+        "proposeController(address)",
+        "resizeLock(bytes32,uint256,uint64)",
+        "resolveLock(bytes32,Claim[])",
+        "selectStakeOwner(address)",
+        "setTakerAuthorization(address,bool)",
+        "unlockStake(bytes32)",
+        "withdrawStake(uint256)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IStakeVaultV2.sol",
+      "contract": "StakeVaultV2",
+      "values": [
+        "ClaimCreated(bytes32,address,uint256,uint256)",
+        "ClaimWithdrawn(address,uint256)",
+        "ControllerUpdated(address,bool)",
+        "LockFunded(bytes32,address,uint256,uint256)",
+        "StakeDeposited(address,uint256,uint256)",
+        "StakeLockResolved(bytes32,address,uint256,uint256,uint256,uint256)",
+        "StakeLocked(bytes32,address,uint256,uint64,uint256)",
+        "StakeOwnerSelected(address,address,address)",
+        "StakeUnlocked(bytes32,address,uint256,uint256)",
+        "StakeWithdrawn(address,address,uint256,uint256)",
+        "TakerAuthorizationUpdated(address,address,bool)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/StakeVaultV2.sol",
+      "contract": "StakeVaultV2",
+      "values": [
+        "claim()",
+        "clearStakeOwner()",
+        "depositStake(uint256)",
+        "fundLock(address,bytes32,uint256,uint64)",
+        "lockStake(address,bytes32,uint256,uint64)",
+        "payOutLock(bytes32)",
+        "resolveLock(bytes32,Claim[])",
+        "selectStakeOwner(address)",
+        "setController(address,bool)",
+        "setTakerAuthorization(address,bool)",
+        "unlockStake(bytes32)",
+        "withdrawStake(uint256)",
+        "withdrawStakeTo(address,uint256)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/RateManagerV1.sol",
+      "contract": "RateManagerV1",
+      "values": [
+        "EscrowRegistryUpdated(address)",
+        "MinLiquidityUpdated(bytes32,uint256)",
+        "RateManagerConfigUpdated(bytes32,address,address,string,string)",
+        "RateManagerCreated(bytes32,address,address,uint256,uint256,string,string)",
+        "RateManagerFeeUpdated(bytes32,uint256)",
+        "RateManagerRateUpdated(bytes32,bytes32,bytes32,uint256)",
+        "RateManagerRatesBatchUpdated(bytes32,uint256)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/RateManagerV1.sol",
+      "contract": "RateManagerV1",
+      "values": [
+        "createRateManager(RateManagerConfig)",
+        "setEscrowRegistry(address)",
+        "setFee(bytes32,uint256)",
+        "setMinLiquidity(bytes32,uint256)",
+        "setRate(bytes32,bytes32,bytes32,uint256)",
+        "setRateBatch(bytes32,bytes32[],bytes32[][],uint256[][])",
+        "setRateManagerConfig(bytes32,address,address,string,string)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/DepositCreationGuard.sol",
+      "contract": "DepositCreationGuard",
+      "values": []
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/DepositCreationGuard.sol",
+      "contract": "DepositCreationGuard",
+      "values": []
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IDisputeProtectionPolicy.sol",
+      "contract": "DisputeProtectionPolicy",
+      "values": [
+        "AdmissionsPausedUpdated(bool)",
+        "DisputeProtectionEnabledUpdated(address,uint256,bytes32,bool)",
+        "DisputeProtectionIntentCancelled(bytes32,address,uint256)",
+        "DisputeProtectionIntentOpened(bytes32,address,address,address,bytes32,uint256,uint64)",
+        "DisputeProtectionIntentReleased(bytes32,address,uint256)",
+        "DisputeProtectionIntentSettled(bytes32,address,address,uint256,uint64,bool)",
+        "DisputeResolved(bytes32,address,address,uint256,bytes32)",
+        "DisputeVerifierUpdated(address,address)",
+        "LifecycleHookAuthorizationUpdated(address,bool)",
+        "RiskWindowUpdated(bytes32,uint64)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "contract": "DisputeProtectionPolicy",
+      "values": [
+        "acceptVaultController()",
+        "onIntentCancelled(bytes32)",
+        "onIntentSettled(bytes32,uint256,bool)",
+        "onIntentSignaled(bytes32,address,uint256,address,bytes32,uint256)",
+        "releaseMaturedDisputeProtectionIntent(bytes32)",
+        "releaseMaturedDisputeProtectionIntents(bytes32[])",
+        "setAdmissionsPaused(bool)",
+        "setDisputeProtectionEnabled(address,uint256,bytes32,bool)",
+        "setDisputeVerifier(address)",
+        "setLifecycleHookAuthorization(address,bool)",
+        "setRiskWindow(bytes32,uint64)",
+        "submitDispute(IDisputeVerifier.DisputeAttestation)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IDisputeProtectionPolicyV2.sol",
+      "contract": "DisputeProtectionPolicyV2",
+      "values": [
+        "DisputeResolved(bytes32,address,address,uint256,bytes32)",
+        "DisputeVerifierUpdated(address,address)",
+        "ProtectionOpened(bytes32,address)",
+        "ProtectionReleased(bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "contract": "DisputeProtectionPolicyV2",
+      "values": [
+        "onDeferredPayoutFunded(SettlementContext)",
+        "release(bytes32[])",
+        "setDisputeVerifier(address)",
+        "settleIntent(SettlementContext)",
+        "submitDispute(IDisputeVerifier.DisputeAttestation)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/hooks/IntentLifecycleHookV1.sol",
+      "contract": "IntentLifecycleHookV1",
+      "values": []
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/IntentLifecycleHookV1.sol",
+      "contract": "IntentLifecycleHookV1",
+      "values": [
+        "onIntentCancelled(bytes32)",
+        "onIntentSignaled(bytes32)",
+        "settleIntent(SettlementContext)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/hooks/IntentSignalPolicy.sol",
+      "contract": "IntentSignalPolicy",
+      "values": []
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/IntentSignalPolicy.sol",
+      "contract": "IntentSignalPolicy",
+      "values": []
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/hooks/SignatureGatingPreIntentHook.sol",
+      "contract": "SignatureGatingPreIntentHook",
+      "values": [
+        "DepositSignerSet(address,uint256,address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/SignatureGatingPreIntentHook.sol",
+      "contract": "SignatureGatingPreIntentHook",
+      "values": [
+        "setDepositSigner(address,uint256,address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/hooks/WhitelistLifecycleHook.sol",
+      "contract": "WhitelistLifecycleHook",
+      "values": []
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/WhitelistLifecycleHook.sol",
+      "contract": "WhitelistLifecycleHook",
+      "values": []
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "contract": "WhitelistPolicy",
+      "values": [
+        "AddressRemovedFromWhitelist(address,uint256,address)",
+        "AddressWhitelisted(address,uint256,address)",
+        "AllowedGroupAdded(address,uint256,bytes32,bytes32)",
+        "AllowedGroupRemoved(address,uint256,bytes32,bytes32)",
+        "EnabledUpdated(address,uint256,bytes32,bool)",
+        "EscrowRegistryUpdated(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "contract": "WhitelistPolicy",
+      "values": [
+        "addAllowedGroups(address,uint256,bytes32,bytes32[])",
+        "addWhitelistedAddresses(address,uint256,address[])",
+        "bootstrapDeposits(address,uint256[],bytes32,bytes32[])",
+        "configureDeposit(address,uint256,bytes32,bool,bytes32[],address[])",
+        "removeAllowedGroups(address,uint256,bytes32,bytes32[])",
+        "removeWhitelistedAddresses(address,uint256,address[])",
+        "setEnabled(address,uint256,bytes32,bool)",
+        "setEscrowRegistry(IEscrowRegistry)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IWhitelistPolicyV2.sol",
+      "contract": "WhitelistPolicyV2",
+      "values": [
+        "EnabledUpdated(address,uint256,bool)",
+        "GroupUpdated(address,uint256,bytes32,bool)",
+        "TakerUpdated(address,uint256,address,bool)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/WhitelistPolicyV2.sol",
+      "contract": "WhitelistPolicyV2",
+      "values": [
+        "setEnabled(address,uint256,bool)",
+        "setGroups(address,uint256,bytes32[],bool)",
+        "setTakers(address,uint256,address[],bool)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/hooks/WhitelistPreIntentHook.sol",
+      "contract": "WhitelistPreIntentHook",
+      "values": [
+        "TakerRemovedFromWhitelist(address,uint256,address)",
+        "TakerWhitelisted(address,uint256,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/hooks/WhitelistPreIntentHook.sol",
+      "contract": "WhitelistPreIntentHook",
+      "values": [
+        "addToWhitelist(address,uint256,address[])",
+        "removeFromWhitelist(address,uint256,address[])"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/oracles/ChainlinkOracleAdapter.sol",
+      "contract": "ChainlinkOracleAdapter",
+      "values": []
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/oracles/ChainlinkOracleAdapter.sol",
+      "contract": "ChainlinkOracleAdapter",
+      "values": []
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/oracles/FxRateFeed.sol",
+      "contract": "FxRateFeed",
+      "values": [
+        "SourceUpdated(address,bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/oracles/FxRateFeed.sol",
+      "contract": "FxRateFeed",
+      "values": [
+        "setSource(address,bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IFxRateStore.sol",
+      "contract": "FxRateStore",
+      "values": [
+        "AnswerUpdated(bytes32,uint64,uint64,uint64)",
+        "EmergencyStopped(address,bytes32[])",
+        "FeedAdded(bytes32,uint64,uint64)",
+        "FeedLimitsSet(bytes32,uint64,uint64)",
+        "FeedSeeded(bytes32,uint64,uint64)",
+        "UpdaterSet(address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/oracles/FxRateStore.sol",
+      "contract": "FxRateStore",
+      "values": [
+        "addFeed(bytes32,uint64,uint64)",
+        "emergencyStop(bytes32[])",
+        "seedFeed(bytes32,uint64)",
+        "setFeedLimits(bytes32,uint64,uint64)",
+        "setUpdater(address)",
+        "updateRates(bytes32[],uint64[],uint64)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/oracles/PythOracleAdapter.sol",
+      "contract": "PythOracleAdapter",
+      "values": []
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/oracles/PythOracleAdapter.sol",
+      "contract": "PythOracleAdapter",
+      "values": []
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "contract": "AddressGroupRegistry",
+      "values": [
+        "ArbitratorSet(bytes32,address,address)",
+        "GroupCreated(bytes32,address,string)",
+        "GroupCuratorTransferCancelled(bytes32,address)",
+        "GroupCuratorTransferStarted(bytes32,address,address)",
+        "GroupCuratorTransferred(bytes32,address,address)",
+        "GroupVisibilityChanged(bytes32,bool)",
+        "MemberAdded(bytes32,address)",
+        "MemberRemoved(bytes32,address)",
+        "ResolverSet(bytes32,address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "contract": "AddressGroupRegistry",
+      "values": [
+        "acceptGroupCurator(bytes32)",
+        "addMembers(bytes32,address[])",
+        "cancelGroupCuratorTransfer(bytes32)",
+        "createGroup(string)",
+        "joinGroup(bytes32)",
+        "leaveGroup(bytes32)",
+        "removeMembers(bytes32,address[])",
+        "setArbitrator(bytes32,address)",
+        "setGroupVisibility(bytes32,bool)",
+        "setResolver(bytes32,address)",
+        "transferGroupCurator(bytes32,address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/EscrowRegistry.sol",
+      "contract": "EscrowRegistry",
+      "values": [
+        "AcceptAllEscrowsUpdated(bool)",
+        "EscrowAdded(address)",
+        "EscrowRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/EscrowRegistry.sol",
+      "contract": "EscrowRegistry",
+      "values": [
+        "addEscrow(address)",
+        "removeEscrow(address)",
+        "setAcceptAllEscrows(bool)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "contract": "NullifierRegistry",
+      "values": [
+        "NullifierAdded(bytes32,address)",
+        "WriterAdded(address)",
+        "WriterRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "contract": "NullifierRegistry",
+      "values": [
+        "addNullifier(bytes32)",
+        "addWritePermission(address)",
+        "removeWritePermission(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/INullifierRegistryV2.sol",
+      "contract": "NullifierRegistryV2",
+      "values": [
+        "NullifierAdded(bytes32,bytes32,address)",
+        "WriterAdded(address)",
+        "WriterRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/NullifierRegistryV2.sol",
+      "contract": "NullifierRegistryV2",
+      "values": [
+        "addNullifier(bytes32,bytes32)",
+        "addWritePermission(address)",
+        "removeWritePermission(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/INullifierRegistryV3.sol",
+      "contract": "NullifierRegistryV3",
+      "values": [
+        "NullifierAdded(bytes32,bytes32,address)",
+        "WriterAdded(address)",
+        "WriterRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/NullifierRegistryV3.sol",
+      "contract": "NullifierRegistryV3",
+      "values": [
+        "addNullifier(bytes32,bytes32)",
+        "addWritePermission(address)",
+        "removeWritePermission(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/OrchestratorRegistry.sol",
+      "contract": "OrchestratorRegistry",
+      "values": [
+        "OrchestratorAdded(address)",
+        "OrchestratorRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/OrchestratorRegistry.sol",
+      "contract": "OrchestratorRegistry",
+      "values": [
+        "addOrchestrator(address)",
+        "removeOrchestrator(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "contract": "PaymentVerifierRegistry",
+      "values": [
+        "CurrencyAdded(bytes32,bytes32)",
+        "CurrencyRemoved(bytes32,bytes32)",
+        "PaymentMethodAdded(bytes32)",
+        "PaymentMethodRemoved(bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "contract": "PaymentVerifierRegistry",
+      "values": [
+        "addCurrencies(bytes32,bytes32[])",
+        "addPaymentMethod(bytes32,address,bytes32[])",
+        "removeCurrencies(bytes32,bytes32[])",
+        "removePaymentMethod(bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/RelayerRegistry.sol",
+      "contract": "RelayerRegistry",
+      "values": [
+        "RelayerAdded(address)",
+        "RelayerRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/RelayerRegistry.sol",
+      "contract": "RelayerRegistry",
+      "values": [
+        "addRelayer(address)",
+        "removeRelayer(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol",
+      "contract": "BaseUnifiedPaymentVerifierV3",
+      "values": [
+        "AttestationVerifierUpdated(address,address)",
+        "PaymentMethodAdded(bytes32)",
+        "PaymentMethodRemoved(bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol",
+      "contract": "BaseUnifiedPaymentVerifierV3",
+      "values": [
+        "addPaymentMethod(bytes32)",
+        "removePaymentMethod(bytes32)",
+        "setAttestationVerifier(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IDisputeVerifier.sol",
+      "contract": "DisputeVerifier",
+      "values": [
+        "AttestationVerifierUpdated(address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/DisputeVerifier.sol",
+      "contract": "DisputeVerifier",
+      "values": [
+        "setAttestationVerifier(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/interfaces/IDisputeVerifier.sol",
+      "contract": "DisputeVerifierV2",
+      "values": [
+        "AttestationVerifierUpdated(address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/DisputeVerifierV2.sol",
+      "contract": "DisputeVerifierV2",
+      "values": [
+        "setAttestationVerifier(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/unifiedVerifier/MultiAttestationVerifier.sol",
+      "contract": "MultiAttestationVerifier",
+      "values": [
+        "RequiredSignaturesUpdated(uint256,uint256)",
+        "WitnessAdded(address)",
+        "WitnessRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/MultiAttestationVerifier.sol",
+      "contract": "MultiAttestationVerifier",
+      "values": [
+        "addWitness(address)",
+        "removeWitness(address)",
+        "setRequiredSignatures(uint256)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/unifiedVerifier/SimpleAttestationVerifier.sol",
+      "contract": "SimpleAttestationVerifier",
+      "values": [
+        "WitnessUpdated(address,address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/SimpleAttestationVerifier.sol",
+      "contract": "SimpleAttestationVerifier",
+      "values": [
+        "setWitness(address)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "contract": "UnifiedPaymentVerifierV3",
+      "values": [
+        "PaymentVerified(bytes32,bytes32,bytes32,uint256,uint256,bytes32,bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "contract": "UnifiedPaymentVerifierV3",
+      "values": [
+        "verifyPayment(VerifyPaymentData)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "contract": "UnifiedPaymentVerifierV4",
+      "values": [
+        "PaymentVerified(bytes32,bytes32,bytes32,uint256,uint256,bytes32,bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "contract": "UnifiedPaymentVerifierV4",
+      "values": [
+        "verifyPayment(IPaymentVerifierV2.VerifyPaymentData)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "contract": "UnifiedPaymentVerifierV5",
+      "values": [
+        "PaymentVerified(bytes32,bytes32,bytes32,uint256,uint256,bytes32,bytes32)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "contract": "UnifiedPaymentVerifierV5",
+      "values": [
+        "verifyPayment(IPaymentVerifierV2.VerifyPaymentData)"
+      ]
+    },
+    {
+      "kind": "sol_events",
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "contract": "DisputeNullifierRegistry",
+      "values": [
+        "NullifierAdded(bytes32,address)",
+        "WriterAdded(address)",
+        "WriterRemoved(address)"
+      ]
+    },
+    {
+      "kind": "sol_functions",
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "contract": "DisputeNullifierRegistry",
+      "values": [
+        "addNullifier(bytes32)",
+        "addWritePermission(address)",
+        "removeWritePermission(address)"
+      ]
+    },
+    {
+      "kind": "enum_file",
+      "path": "contracts/interfaces/IDisputeProtectionPolicy.sol",
+      "values": {
+        "DisputeProtectionIntentStatus": [
+          "NONE",
+          "PENDING",
+          "CANCELLED",
+          "SETTLED",
+          "RELEASED",
+          "DISPUTED"
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "onlyOrchestrator",
+      "line": 107,
+      "end_line": 112,
+      "sha256": "10665779b3665325dae9605940387f934c5505c2a9c829ad6102b1eccafa4b7d"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "createDeposit",
+      "line": 147,
+      "end_line": 149,
+      "sha256": "2a25f9adb66f26c1dce9108ef1726920178d7343fc305b112abba56dddebe355"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "depositTo",
+      "line": 158,
+      "end_line": 160,
+      "sha256": "4683cf0af7fc8c196c1aaf7c6e39614886125dd892399ce5ab9c5f81dfa25204"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "addFunds",
+      "line": 171,
+      "end_line": 187,
+      "sha256": "a90192d191d5492f58a3555561ba05bbdd2b18fca3813d959bfcbe2abbf5da0f"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "removeFunds",
+      "line": 198,
+      "end_line": 225,
+      "sha256": "1a175c0f221d1eb14885a8ec5f180d6f40b0d3cc8a3fbf63aad59900f418da25"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "withdrawDeposit",
+      "line": 235,
+      "end_line": 263,
+      "sha256": "f313434ad9850593384655d23088a1f85dfa5074561bbff5b62fdf56d9fe6d95"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "setCurrencyMinRate",
+      "line": 310,
+      "end_line": 321,
+      "sha256": "bfba53c7c15ef12b40dacdcf06e5b99ebe1e16894ad6d57e0e5ab610162a467f"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "setRateManager",
+      "line": 443,
+      "end_line": 469,
+      "sha256": "91e95791b004b2218d804566fcfd9d8bdf11388c4b7998cd9ff0ec7b5868b86f"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "clearRateManager",
+      "line": 476,
+      "end_line": 486,
+      "sha256": "e67b80c5fa030a4f1a1d6981741ab7cd42b61c07559a87542479747dce1b3125"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "setIntentRange",
+      "line": 495,
+      "end_line": 510,
+      "sha256": "2cf8461222a0c14b1067465be0e7a4466f9a6c5329a482c8c6b50d6973b8fe5c"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "setPaymentMethodActive",
+      "line": 545,
+      "end_line": 560,
+      "sha256": "023ffbb5f5ba6016b97291b7bfdcbb86d84a87a39cdf02498c9c18414a4cdb42"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "setAcceptingIntents",
+      "line": 653,
+      "end_line": 672,
+      "sha256": "039b09688290dc51314def64ece1440e875db63343aab6f7e34ea2aa07bceaa9"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "setRetainOnEmpty",
+      "line": 681,
+      "end_line": 695,
+      "sha256": "349693229c942f78e25b30d30c0364da7ad224ee98b4b5a8dc4d41cf0efb6c06"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "pruneExpiredIntents",
+      "line": 704,
+      "end_line": 716,
+      "sha256": "6ba87f1d744162f1a3e8c515e6d0fa8e299da7e31c0bd2a4af76e5215824ca11"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "lockFunds",
+      "line": 728,
+      "end_line": 783,
+      "sha256": "9cb677218ac248fb306eed413c74cb505a710ecf3a3d359dbbee9a12aaa3a763"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "unlockFunds",
+      "line": 793,
+      "end_line": 814,
+      "sha256": "e0752eba5eabcfcd2794185bd3f164c716b7088bfa1ae85ec44a0465aa667d60"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "unlockAndTransferFunds",
+      "line": 826,
+      "end_line": 866,
+      "sha256": "df6e1ca275040644c7e2ca5aa3054c0d7b0bcda410b2e0b08395abf9dd9db0de"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "extendIntentExpiry",
+      "line": 879,
+      "end_line": 902,
+      "sha256": "d8894e70211238c67eb22e244cb18faa5d49c0579779ffe9143bdcf0ef43d8a5"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "getEffectiveRate",
+      "line": 1042,
+      "end_line": 1071,
+      "sha256": "9c0134e6e64de6d6950331781645ea513cd484a427b3f0c13c2154a3d2c63b58"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "getManagerFee",
+      "line": 1073,
+      "end_line": 1086,
+      "sha256": "0c5442c7c2f9d95eea7d9c8b9d026bc40b168a6d3a42d2d359a9e445d05258e7"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_createDeposit",
+      "line": 1140,
+      "end_line": 1182,
+      "sha256": "46129945216bba696294e90eee8e047a4a988202c16ea2d990f41e82f11f52b8"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_getExpiredIntents",
+      "line": 1189,
+      "end_line": 1217,
+      "sha256": "5111567cba8156e987c65f8cfd3cf8d8ad615d25c7e2a0fe3467f2d6bbd128e8"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_reclaimLiquidityIfNecessary",
+      "line": 1223,
+      "end_line": 1250,
+      "sha256": "732be7815a91ad3acf94220df4ed71079c87cb0be838a03c1af525f7d1311ac6"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_pruneIntentsOnOrchestrator",
+      "line": 1267,
+      "end_line": 1281,
+      "sha256": "b34b9f93801bff773587843b114daea3d969c32dff3c22a845a748060cbea47f"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_closeDepositIfNecessary",
+      "line": 1287,
+      "end_line": 1300,
+      "sha256": "d8e2c6d92ddc21a970acfc8619ed1817adaa5d83350bb410e5934fea4ed22280"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_closeDeposit",
+      "line": 1306,
+      "end_line": 1316,
+      "sha256": "d4eede0c1df0adad92c6ae657a5ad3ca2f9f49388b4c0a190740f085608e647c"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_addPaymentMethodsToDeposit",
+      "line": 1343,
+      "end_line": 1392,
+      "sha256": "39671ec3abc712432cc13635551a13ea7afeb9b1fdd4d72845a8ee2f1b1d4a52"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_addCurrencyToDeposit",
+      "line": 1397,
+      "end_line": 1417,
+      "sha256": "9d7dff4409352bf88578a45e960138eab0cf01835cdc598eaa6e9d076945c4a0"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_getDepositCurrencyMinRate",
+      "line": 1510,
+      "end_line": 1529,
+      "sha256": "a9a584da4f3155bef9b463280de8c9d8ca0156c693f850d54bd04e15ce99cf34"
+    },
+    {
+      "path": "contracts/EscrowV2.sol",
+      "symbol": "_computeSpreadRate",
+      "line": 1531,
+      "end_line": 1564,
+      "sha256": "5530b2de3164607613f03a8826f60610d92508a4c2e0901f05eb08a971a63b85"
+    },
+    {
+      "path": "contracts/IntentGuardian.sol",
+      "symbol": "extendIntent",
+      "line": 52,
+      "end_line": 82,
+      "sha256": "5f1a27b3cd7a1fdd78c396de5a8d55f1dc15b752b600bccb8ee5d88957ef79d2"
+    },
+    {
+      "path": "contracts/IntentGuardian.sol",
+      "symbol": "_quoteExtensionCost",
+      "line": 94,
+      "end_line": 100,
+      "sha256": "a27133d7de816a7828fb83138ec95db56dd42ea60f4ff0a61fb510e4d67b53f1"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "signalIntent",
+      "line": 112,
+      "end_line": 188,
+      "sha256": "70d051a318b4218440522056e3f29f3f10a88a67fb492fdd82605836eb56ed48"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "cancelIntent",
+      "line": 197,
+      "end_line": 209,
+      "sha256": "861bc33bc5c1517193a7bf3b20f8dfd92cd125d30b58294a2b00db5a5a42656c"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "setDepositPreIntentHook",
+      "line": 219,
+      "end_line": 225,
+      "sha256": "11bd2477ba0bb7b08587fd2f967b87374b2ff638eea94fab18d5d705d8f5a6e7"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "fulfillIntent",
+      "line": 237,
+      "end_line": 277,
+      "sha256": "d1e415e7858ddd3cb551876ed9fcb46a805798b72945f650ae8119d2afcddaa3"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "releaseFundsToPayer",
+      "line": 288,
+      "end_line": 316,
+      "sha256": "b0303546ced3ed09812fa42b0dd918ec8fe63518eb15ad434d65f0635c8d2aab"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "pruneIntents",
+      "line": 326,
+      "end_line": 339,
+      "sha256": "b15404209e89de45816c92219aea48216d3a5123abf343f82f240d8fd24fddb5"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "cleanupOrphanedIntents",
+      "line": 351,
+      "end_line": 370,
+      "sha256": "1369fdc8e95e53bf660001fbdf7522d2643ca0a2ad7fee2c55b0f3ed74b465ab"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_pruneIntentAndNotify",
+      "line": 505,
+      "end_line": 513,
+      "sha256": "29f945bf4e1cf6ee342698c06cfea64fdf977e88b097db37ae26f32f3d3a8656"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_validateSignalIntent",
+      "line": 518,
+      "end_line": 566,
+      "sha256": "70c618334bc4a13eb8f366910c755ebe5b661863f67491db50bb687410f79af9"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_validateAndAuthorizeHookSetter",
+      "line": 572,
+      "end_line": 586,
+      "sha256": "60f652156217c47b68b4478b96bfb6752eaf8a6882650b6ebb521dae81c5026b"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_executeHookIfSet",
+      "line": 592,
+      "end_line": 609,
+      "sha256": "7e0413caaf1c81520654353949b7ed3df40d4a83721afb36615f7db27747fe06"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_pruneIntent",
+      "line": 632,
+      "end_line": 641,
+      "sha256": "fc11454225c42cf2bbcffa905a26c09ff7ebd6d19160b545616999c21acac555"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_calculateAndTransferFees",
+      "line": 646,
+      "end_line": 680,
+      "sha256": "b4676da1e6bb4ab29c560a6054ff064743fd191ad613f192b96dc26fe8897ff8"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_collectFeesTransferFundsAndExecuteAction",
+      "line": 689,
+      "end_line": 767,
+      "sha256": "642cd60c96e8d0a7f931f537db154322ed1fd49a609f851bf3eb64095e252d6a"
+    },
+    {
+      "path": "contracts/OrchestratorV3.sol",
+      "symbol": "_isValidIntentGatingSignature",
+      "line": 772,
+      "end_line": 798,
+      "sha256": "9f1a224e49183d11cdfa5fecf94dbcc49482050c60d22365c4494cc562a787cd"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "signalIntent",
+      "line": 99,
+      "end_line": 168,
+      "sha256": "4998112b265f554b685fe56d3c49b2966e30a14c24be46fb8308624a2d76b135"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "cancelIntent",
+      "line": 176,
+      "end_line": 188,
+      "sha256": "644b4f6585f74f499fdc48b42f9d40a1f9a8250bd33399d83ef6ecefde67b0a3"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "fulfillIntent",
+      "line": 199,
+      "end_line": 240,
+      "sha256": "84151faf799a3a359851daef2db460f2577824e2ba94513cc9b3818433bb6e4a"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "releaseFundsToPayer",
+      "line": 252,
+      "end_line": 285,
+      "sha256": "e9864ee3191b2ce10984a8c27e984e73a4a64dfa3c4467f1b4e54d8e512e204c"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "extendIntent",
+      "line": 295,
+      "end_line": 300,
+      "sha256": "b717ba4c1886a1143ceda23a6f0ef9e63368efb79bfa2043cc75efcdbff5bb82"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "pruneIntents",
+      "line": 310,
+      "end_line": 323,
+      "sha256": "582507ff26e1eb11ffba769db2b9c0c88f280cbbbe14c2f31a484f1633fe8d4b"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "cleanupOrphanedIntents",
+      "line": 334,
+      "end_line": 353,
+      "sha256": "75716bd251e85538a9694a4f4749d08b4ec8b5faba1fce4a0c8b2ab40f687e35"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "_validateSignalIntent",
+      "line": 465,
+      "end_line": 495,
+      "sha256": "4d00bfe49719b1fc7d6fe2b3976048210442e260c0a57b8f3c8c273f76efc815"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "_pruneIntent",
+      "line": 518,
+      "end_line": 527,
+      "sha256": "fc11454225c42cf2bbcffa905a26c09ff7ebd6d19160b545616999c21acac555"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "_calculateAndTransferFees",
+      "line": 532,
+      "end_line": 566,
+      "sha256": "b4676da1e6bb4ab29c560a6054ff064743fd191ad613f192b96dc26fe8897ff8"
+    },
+    {
+      "path": "contracts/OrchestratorV4.sol",
+      "symbol": "_collectFeesTransferFundsAndExecuteAction",
+      "line": 575,
+      "end_line": 625,
+      "sha256": "f5327cd663fa6c99230e2641167cc072158e8225190e6633672f30e026e7ddff"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "onlyManager",
+      "line": 88,
+      "end_line": 93,
+      "sha256": "0e67e8b7b807488ec7679220b1bcafe3a2df0d8575e04fa352fb333f5589adcf"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "createRateManager",
+      "line": 103,
+      "end_line": 127,
+      "sha256": "2f442c90d4a9d3e228018095bab05562b13ce4ead57dc31f501dd3f24df4f750"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "setRateManagerConfig",
+      "line": 138,
+      "end_line": 159,
+      "sha256": "346886fd04159bf2acd4073aba4b071d1c403e7c59ba49c6cdcae623d5d8d5b8"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "setFee",
+      "line": 167,
+      "end_line": 174,
+      "sha256": "3640ea5744226d3adf1823359cb612ecc7661de4ed32376783014608edc82ff6"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "setMinLiquidity",
+      "line": 176,
+      "end_line": 179,
+      "sha256": "0461f0e3791a16d07e1b3be7e14c49310ca83bb088b6700c30eb3f7844c09c12"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "setRate",
+      "line": 200,
+      "end_line": 213,
+      "sha256": "09129e55fade0c86bdc0db9d5632b545325ab71766a1778436f9cbdbab161279"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "setRateBatch",
+      "line": 223,
+      "end_line": 258,
+      "sha256": "c21a6969640a1359aa09d77856e1605da2666bbb319e7100a268db4cb8a70b1d"
+    },
+    {
+      "path": "contracts/RateManagerV1.sol",
+      "symbol": "onDepositOptIn",
+      "line": 268,
+      "end_line": 291,
+      "sha256": "de724bafc83fda4793a1c9a24c8f4410f3baa40e1995d1f371cccd039ab4adab"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "onlyController",
+      "line": 129,
+      "end_line": 132,
+      "sha256": "0935b1c2faeb4cff2becf27a8fab29495a92a14e4bc5c4361f2d980303e55599"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "depositStake",
+      "line": 167,
+      "end_line": 179,
+      "sha256": "0af6627e5d978a7a0ad994b9f0bc55421f7fb71152bbfd6f16025a1e415bd87c"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "withdrawStake",
+      "line": 187,
+      "end_line": 196,
+      "sha256": "fb34c8d4eae4b25e45081e79bfed263330a9ec7630f72b9b0d98d520496b6f84"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "claim",
+      "line": 204,
+      "end_line": 212,
+      "sha256": "bb791e123bd22e49dd3294d40188fcc1451697ef160bb3298951108d193a5549"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "setTakerAuthorization",
+      "line": 225,
+      "end_line": 235,
+      "sha256": "be8c6d4a4a5aa482005a695c7b2ff9c07a8fd7a4a39054d2645d6f8bc9dac88c"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "selectStakeOwner",
+      "line": 244,
+      "end_line": 253,
+      "sha256": "1194d75f1026e7ac0ba4a6eb736f6697b29644a8976fa4466299f2f0d4f3754d"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "clearStakeOwner",
+      "line": 260,
+      "end_line": 264,
+      "sha256": "11d00556f30c827ace1f6d68edcf1a2d85e81b9e873f12d0d995e0b8f44e8b11"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "lockStake",
+      "line": 278,
+      "end_line": 286,
+      "sha256": "6e64db74192d791c4ac55b5b0ec70e1aac969a1bf764c0dde8507e567a6c8f07"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "fundLock",
+      "line": 299,
+      "end_line": 312,
+      "sha256": "ea882fe2f523c9a651327e6fa61267bc1cd63bf9bcbdd3f3e6da381b3352be17"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "increaseLock",
+      "line": 321,
+      "end_line": 338,
+      "sha256": "b0bc8da42611c273d6adb0245f267155f82dfb9917a0dc9537af37c925b30051"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "resizeLock",
+      "line": 349,
+      "end_line": 372,
+      "sha256": "f6424b72a98096eb6a301054bcc6092f2d1112caee2b67be45cad287c5931394"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "unlockStake",
+      "line": 380,
+      "end_line": 383,
+      "sha256": "f600bc486081acb22a8a702c8cc1b5ae76ae8d1d566977ac5af6cd468f474d99"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "resolveLock",
+      "line": 394,
+      "end_line": 431,
+      "sha256": "8a9bd8013ecc9b980ec4b71f49f8a776b7202913d7365d672b2a8ba95596d65e"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "initializeController",
+      "line": 442,
+      "end_line": 450,
+      "sha256": "146851555bc50cc27f22b105bfaa8defb3b676fe1e84e2165d590b7f170cf5e7"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "proposeController",
+      "line": 467,
+      "end_line": 474,
+      "sha256": "eb9707bbe2467a6083b40a0e4dbede2d9cfa63a46884bef8da83a091896aaea6"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "cancelControllerProposal",
+      "line": 480,
+      "end_line": 486,
+      "sha256": "01841987ceaf36d76225008792e016bcc69f7bf5ec7d90217e79046367ce9c1a"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "acceptController",
+      "line": 495,
+      "end_line": 511,
+      "sha256": "67357f2c08e13b80d132086014b1e467eeb41e02f317fb17ba5233f9ccae05b3"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "stakeOwnerOf",
+      "line": 522,
+      "end_line": 526,
+      "sha256": "2e688a1d7debde53b958b77e62e7dcdc5f381a33c9108180e66309ac6274ad06"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "freeStake",
+      "line": 556,
+      "end_line": 558,
+      "sha256": "14833335a89e4be4b7afa14faef9f8982b4972b79fb4a8f6c63506204c3e4752"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "isLockMature",
+      "line": 567,
+      "end_line": 570,
+      "sha256": "33faa790456bff0385ad23ee2a1ae38cef1c1a7903a1aeec39eb8cb12e55b35a"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "totalAccounted",
+      "line": 576,
+      "end_line": 578,
+      "sha256": "30f9f6bcda97a3799b98e5168c480e2f0feb67e150692e6ff41efda5cdbf96cd"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "unaccountedBalance",
+      "line": 586,
+      "end_line": 590,
+      "sha256": "e89456c6622a02c2d23052472d782a1e1fbac5a36b000704c97f2b751af59881"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "_validateNewLock",
+      "line": 602,
+      "end_line": 608,
+      "sha256": "0edc3c05716515d1cafe7629198433e5db9343b6a35634077d1f71b215e1f6c0"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "_validateMaturity",
+      "line": 615,
+      "end_line": 617,
+      "sha256": "f35fcb8ce4b361905b5cd8cc9a6fde9786dfa54d691b45b934d5c18184b8e271"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "_requireFreeStake",
+      "line": 625,
+      "end_line": 628,
+      "sha256": "efe4cbe0bb0a979774e8d8851f061fbbd0ca8d371c68e36ac47b49d0046ba147"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "_storeLock",
+      "line": 637,
+      "end_line": 641,
+      "sha256": "e692dc49c6a67046b767223c624aaf7856c17fd4d72bf0544cb96b2d43bad176"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "_removeLock",
+      "line": 649,
+      "end_line": 654,
+      "sha256": "649ad6255e8433986545d996a362df9d371fada7f0d37c7abc36f5b3ffd5aa89"
+    },
+    {
+      "path": "contracts/StakeVault.sol",
+      "symbol": "_currentTimestamp",
+      "line": 660,
+      "end_line": 663,
+      "sha256": "2990f5f5fabc729f05e35829a7b57ee90386a4f016c339a23563d10cf73d783f"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "onlyController",
+      "line": 64,
+      "end_line": 67,
+      "sha256": "03ef22bc317f3e03515cbee5ae6bb136b881ec90bc490c84d8754cb2be0bf939"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "onlyLockController",
+      "line": 70,
+      "end_line": 75,
+      "sha256": "2b9f643fc0571b7a55dc8905453cff5260c2ee9d6a2f93f3f6e6e3b7ba6248aa"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "depositStake",
+      "line": 96,
+      "end_line": 103,
+      "sha256": "288f6e95283f50aa6cc6f5e2e29b0c3de843a2aa849b9e44f5445e3e2d613881"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "withdrawStake",
+      "line": 109,
+      "end_line": 111,
+      "sha256": "be8b84032396b5cf3ec62760f2974a7e77eae11a6acabd0b71346a1e2b125f71"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "withdrawStakeTo",
+      "line": 118,
+      "end_line": 120,
+      "sha256": "62f9a159b84e1ed6529d1af0016b081e4f24234bba7d49a8945e1161a1b2ce60"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "claim",
+      "line": 125,
+      "end_line": 133,
+      "sha256": "bb791e123bd22e49dd3294d40188fcc1451697ef160bb3298951108d193a5549"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "setTakerAuthorization",
+      "line": 142,
+      "end_line": 152,
+      "sha256": "be8c6d4a4a5aa482005a695c7b2ff9c07a8fd7a4a39054d2645d6f8bc9dac88c"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "selectStakeOwner",
+      "line": 158,
+      "end_line": 167,
+      "sha256": "1194d75f1026e7ac0ba4a6eb736f6697b29644a8976fa4466299f2f0d4f3754d"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "clearStakeOwner",
+      "line": 172,
+      "end_line": 176,
+      "sha256": "11d00556f30c827ace1f6d68edcf1a2d85e81b9e873f12d0d995e0b8f44e8b11"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "lockStake",
+      "line": 187,
+      "end_line": 196,
+      "sha256": "6f446c2721454b31b336c987d496627cb0c918aab66a415b8b861078212aa0b0"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "fundLock",
+      "line": 205,
+      "end_line": 218,
+      "sha256": "ea882fe2f523c9a651327e6fa61267bc1cd63bf9bcbdd3f3e6da381b3352be17"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "unlockStake",
+      "line": 224,
+      "end_line": 227,
+      "sha256": "87d993e02902c858db65edfdfb94c2a6f46e46b3a94d305a795a7d80daa92dbf"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "payOutLock",
+      "line": 234,
+      "end_line": 238,
+      "sha256": "5f447029e808d11803831d5fa2605e24b30c4aa3e6cd6ec7d232678071a2b304"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "resolveLock",
+      "line": 245,
+      "end_line": 286,
+      "sha256": "ec1cfd43164fa8ab598634b4ac9e62a636bce5d11700e653c75f053eeca90a6b"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "setController",
+      "line": 295,
+      "end_line": 299,
+      "sha256": "3748ecef555a4f528226e1b139f0a1a2c954a72e15d9ce4ce6fb04ac1094dc5a"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "stakeOwnerOf",
+      "line": 315,
+      "end_line": 319,
+      "sha256": "2e688a1d7debde53b958b77e62e7dcdc5f381a33c9108180e66309ac6274ad06"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "freeStake",
+      "line": 346,
+      "end_line": 348,
+      "sha256": "14833335a89e4be4b7afa14faef9f8982b4972b79fb4a8f6c63506204c3e4752"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "totalAccounted",
+      "line": 354,
+      "end_line": 356,
+      "sha256": "30f9f6bcda97a3799b98e5168c480e2f0feb67e150692e6ff41efda5cdbf96cd"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "unaccountedBalance",
+      "line": 362,
+      "end_line": 366,
+      "sha256": "e89456c6622a02c2d23052472d782a1e1fbac5a36b000704c97f2b751af59881"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "_withdrawStake",
+      "line": 371,
+      "end_line": 380,
+      "sha256": "9739289c87663efc47cacba4ab98826ac153fdb5f7ad4a99d87f43a498188e72"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "_validateNewLock",
+      "line": 390,
+      "end_line": 396,
+      "sha256": "89a34eac1cc945befecf5497af7fb5b9ebd94bd577b7c2da68a62d900c159321"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "_storeLock",
+      "line": 404,
+      "end_line": 409,
+      "sha256": "0d79c189941155fc2c36583c3ee863c3906910fea4d7d900ff527a9a060ed766"
+    },
+    {
+      "path": "contracts/StakeVaultV2.sol",
+      "symbol": "_removeLock",
+      "line": 415,
+      "end_line": 421,
+      "sha256": "836a144b863ad829b389ce79fda903c889a5cfde8d59295c13a791707e94dc61"
+    },
+    {
+      "path": "contracts/archive/Escrow.sol",
+      "symbol": "unlockAndTransferFunds",
+      "line": 651,
+      "end_line": 689,
+      "sha256": "d9fd2a73c563112bbf4020683e7d126f5a0b4fad1dfc15883a4171012d9f524b"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "onlyDepositor",
+      "line": 103,
+      "end_line": 107,
+      "sha256": "b8d6c5248500d593e9a7e9005bb16c56ee3fd7097d401b8b4dfe1a804d122a31"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "onIntentSignaled",
+      "line": 114,
+      "end_line": 143,
+      "sha256": "0ce3f745f27a04524fa82d3cf7a5da3cdc49475acbd6581ac9ed066998ba955e"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "onIntentCancelled",
+      "line": 148,
+      "end_line": 159,
+      "sha256": "d9f790c14e3a658bc65e221821edc5b62eeda06eb5c37fccba04ca2bf92168e2"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "onIntentSettled",
+      "line": 164,
+      "end_line": 190,
+      "sha256": "81417a5b2e3150e46717b78bc295c42d3f5de57568eeb0272260c363e218de18"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "releaseMaturedDisputeProtectionIntents",
+      "line": 208,
+      "end_line": 212,
+      "sha256": "5573d1967b210be39beb63cf3a163d63562466b8ca2e9b8b4b38845c59f343fa"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "submitDispute",
+      "line": 220,
+      "end_line": 245,
+      "sha256": "784ff7d6dfa833e0f313b187156a9e29fea94cdf450c3a7de426b4755c9d86ea"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "setDisputeProtectionEnabled",
+      "line": 261,
+      "end_line": 267,
+      "sha256": "00c1e900942e8dfb319333301b7bee8778399e2fd9160ba67aa94ae56f6bd4d3"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "setRiskWindow",
+      "line": 279,
+      "end_line": 283,
+      "sha256": "8b7fad2b4992b4fee3f3ae66a6ef893e0c596b1108c597d0222ae5e55629b408"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "acceptVaultController",
+      "line": 329,
+      "end_line": 331,
+      "sha256": "c8df66a2eaed9bd7e076db318305c79361ed9e6bdc4c8c4c175d5b3298509885"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "isDisputeProtectionEnabled",
+      "line": 359,
+      "end_line": 367,
+      "sha256": "17f6a5a81bfb0aa4cc6bbeb9b48c016119bc85060d99b0156fb92edb13896efd"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "_validateIntentAdmission",
+      "line": 392,
+      "end_line": 415,
+      "sha256": "dfe69a1aa5ef7b5043fa553d7032a805270fc426ce7fd2122bbf69affa06b0ae"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "_releaseMaturedDisputeProtectionIntent",
+      "line": 417,
+      "end_line": 433,
+      "sha256": "9af55b497d35f8da63047c03adf28d61b0d0b11335cc506804a7b8e136b978e6"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicy.sol",
+      "symbol": "_calculateReleaseEligibleAt",
+      "line": 435,
+      "end_line": 439,
+      "sha256": "89a0cdb2de137ed8719e5c1b4323f7d77f4ee5f6949ed8f0ebd26bcbe56f625a"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "onlyOrchestrator",
+      "line": 70,
+      "end_line": 73,
+      "sha256": "8b4b6c3b06b9899d21ca1f9bdb6530ac3a7b4b2cc1e5b0d181d33017520b9d5a"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "settleIntent",
+      "line": 79,
+      "end_line": 98,
+      "sha256": "08c704815280bf0d03a40480b86e6843735c619da16ee6f8152df2679e0a9cb3"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "onDeferredPayoutFunded",
+      "line": 101,
+      "end_line": 104,
+      "sha256": "bbe671204d7fb7e0bc83d5b402abf6328f22b6fd3bc5f2eeaad2b6a46bd30a16"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "release",
+      "line": 113,
+      "end_line": 117,
+      "sha256": "f28510a3e4b16829ab66b932b7a242767e19e02ad8c51585a8d0e71363cb2b47"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "submitDispute",
+      "line": 123,
+      "end_line": 139,
+      "sha256": "c01b57c42b433a5110eea9439033abc593acaba575bc7969bc9d4b8b3d5b17af"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "_release",
+      "line": 172,
+      "end_line": 186,
+      "sha256": "39b67498a94e769d56c97e2d7d2edcfc3d06e7bb26b8b619a91624fab951e1ac"
+    },
+    {
+      "path": "contracts/hooks/DisputeProtectionPolicyV2.sol",
+      "symbol": "_maturity",
+      "line": 188,
+      "end_line": 190,
+      "sha256": "06f065c5296578ed2047b598b806beb7d672735e166fdf6c643d1aa000f306cb"
+    },
+    {
+      "path": "contracts/hooks/IntentLifecycleHookV1.sol",
+      "symbol": "onIntentSignaled",
+      "line": 60,
+      "end_line": 80,
+      "sha256": "f2e75b964f73abea946dedf681f994005494c8abc7b77853ed448f4f090fcc0f"
+    },
+    {
+      "path": "contracts/hooks/IntentLifecycleHookV1.sol",
+      "symbol": "onIntentCancelled",
+      "line": 85,
+      "end_line": 87,
+      "sha256": "f10529b000b2b204e8c2b11e5be112068801d93c8c09b43b5a5182e5dedcab08"
+    },
+    {
+      "path": "contracts/hooks/IntentLifecycleHookV1.sol",
+      "symbol": "settleIntent",
+      "line": 92,
+      "end_line": 94,
+      "sha256": "e27bb67dda2244d78da773668e9669b54cb084397a18cbdcfe350ec6d06a3a6f"
+    },
+    {
+      "path": "contracts/hooks/IntentLifecycleHookV1.sol",
+      "symbol": "onlyOrchestrator",
+      "line": 98,
+      "end_line": 101,
+      "sha256": "8b4b6c3b06b9899d21ca1f9bdb6530ac3a7b4b2cc1e5b0d181d33017520b9d5a"
+    },
+    {
+      "path": "contracts/hooks/IntentSignalPolicy.sol",
+      "symbol": "validateSignalIntent",
+      "line": 48,
+      "end_line": 87,
+      "sha256": "54b161b8854c7091dc5adf8a579bf9dcfd06a98ad7eafd7b9c09627d8dd290d4"
+    },
+    {
+      "path": "contracts/hooks/SignatureGatingPreIntentHook.sol",
+      "symbol": "setDepositSigner",
+      "line": 67,
+      "end_line": 80,
+      "sha256": "7768457f56c2599e3af3171de6b826efb392b34538c71c9e5262cba3988d7238"
+    },
+    {
+      "path": "contracts/hooks/SignatureGatingPreIntentHook.sol",
+      "symbol": "validateSignalIntent",
+      "line": 89,
+      "end_line": 119,
+      "sha256": "82804c996b4544617666f984918bb353ba9337dad95bfd18bd7199e82c840a75"
+    },
+    {
+      "path": "contracts/hooks/WhitelistLifecycleHook.sol",
+      "symbol": "onIntentSignaled",
+      "line": 53,
+      "end_line": 63,
+      "sha256": "2689ebdfb3530fa53bdc4069826505a0a535b7804ac451745a4fc24e23ec5a82"
+    },
+    {
+      "path": "contracts/hooks/WhitelistLifecycleHook.sol",
+      "symbol": "onIntentCancelled",
+      "line": 68,
+      "end_line": 68,
+      "sha256": "ca668621ee48036c4dde61032207ec26a9b7b0cd152cb77abbc0048a71d6913d"
+    },
+    {
+      "path": "contracts/hooks/WhitelistLifecycleHook.sol",
+      "symbol": "settleIntent",
+      "line": 73,
+      "end_line": 73,
+      "sha256": "c7dcbddd760d7e6ca094d5a744407aeb4d116f10b85ddda7d37dc30647931fab"
+    },
+    {
+      "path": "contracts/hooks/WhitelistLifecycleHook.sol",
+      "symbol": "onlyOrchestrator",
+      "line": 77,
+      "end_line": 80,
+      "sha256": "8b4b6c3b06b9899d21ca1f9bdb6530ac3a7b4b2cc1e5b0d181d33017520b9d5a"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "onlyDepositor",
+      "line": 92,
+      "end_line": 96,
+      "sha256": "9c64aa451aec095fe4078a9fd0031fff16693b5f6417d667c560a3de39e2bdcf"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "bootstrapDeposits",
+      "line": 113,
+      "end_line": 135,
+      "sha256": "b4282b208f250cc28a339374aa65f281e0dbf1ab14d0d8ab0b8adc365a900c5e"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "configureDeposit",
+      "line": 142,
+      "end_line": 153,
+      "sha256": "17ad91a513f8177d66d6cc5321e722b2a35826319bc0ba93b6f87da51b507ca7"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "setEnabled",
+      "line": 158,
+      "end_line": 164,
+      "sha256": "d6f2f2e276a5040f7e9635d31945a0678b230ccbdd987d164a32f2cf2f8059a8"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "addWhitelistedAddresses",
+      "line": 169,
+      "end_line": 176,
+      "sha256": "8574b7aca43f6328627be2277d0242b89f3801702d20517f2ab413141443cde2"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "removeWhitelistedAddresses",
+      "line": 181,
+      "end_line": 195,
+      "sha256": "86479781217c6ac17b93df0efb2b0e7e5efb6861860344967be28f6639dca1b4"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "addAllowedGroups",
+      "line": 200,
+      "end_line": 207,
+      "sha256": "da575cdb8f15cdf44ebe87db708f3706bf1be39fc0c38fa9c5abe6dc4b800be0"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "removeAllowedGroups",
+      "line": 212,
+      "end_line": 230,
+      "sha256": "d9317c1efb776290b5db27b087385846228a5d641c49581e5beb862abef23df6"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "validateSignalIntent",
+      "line": 274,
+      "end_line": 279,
+      "sha256": "720a4ca9e57ee38ee5bc556232b282e4099ca802b43122ce92da845c0519a6f6"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "_isTakerAllowed",
+      "line": 283,
+      "end_line": 296,
+      "sha256": "8e8b43ee7066883089fe4cb77ee48bc43766ba28b716050dd08da5e77114ca5d"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "_setEnabled",
+      "line": 298,
+      "end_line": 301,
+      "sha256": "a26be31ede2048938415c425f82c7473a8233b60da8b22c8d71dc8197b6f224f"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "_addTakers",
+      "line": 303,
+      "end_line": 312,
+      "sha256": "46fd1cfb7d89268e1f40cf4b78e9e69a498987dcba0decdfc0fd90f9c7e7b956"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "_addGroups",
+      "line": 314,
+      "end_line": 329,
+      "sha256": "ead8dbeb4d84fdc9c6a03e24030ccedb16f400d0cd4bc2920d1a46bc83e439ca"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicy.sol",
+      "symbol": "_validateDeposit",
+      "line": 342,
+      "end_line": 349,
+      "sha256": "9882e8460d10a2442b1db88dfb0d79f24bdcf739c7f8aefba00d046810e847cb"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicyV2.sol",
+      "symbol": "onlyDepositor",
+      "line": 33,
+      "end_line": 38,
+      "sha256": "5d3c507b544f78459dc7dfc1f8faf1e888ec4f3883fdb62566c7c0729f52e636"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicyV2.sol",
+      "symbol": "setEnabled",
+      "line": 43,
+      "end_line": 46,
+      "sha256": "c7c391a2ab3e8ec967eed77dc9b45b4828c4b76e29b1e9818a926236b937139e"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicyV2.sol",
+      "symbol": "setGroups",
+      "line": 49,
+      "end_line": 57,
+      "sha256": "b8eccddadea725059af44bb1d83867760f869a2d4bc7d04042037756d8a3c08d"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicyV2.sol",
+      "symbol": "setTakers",
+      "line": 60,
+      "end_line": 68,
+      "sha256": "2bc55ec009b4e70094398abf20d379eea162f7574cc79ba3e36f68dfaf701b24"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPolicyV2.sol",
+      "symbol": "isWhitelisted",
+      "line": 73,
+      "end_line": 81,
+      "sha256": "b924fef03877912dfeb17fdade7a2ab0dce0b4712c54809e75a8927acd88f3d5"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPreIntentHook.sol",
+      "symbol": "addToWhitelist",
+      "line": 56,
+      "end_line": 67,
+      "sha256": "7c46838edc5323112cfc43c84324ed9bceb1865a07f37616d8f88080e53280d2"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPreIntentHook.sol",
+      "symbol": "removeFromWhitelist",
+      "line": 77,
+      "end_line": 90,
+      "sha256": "b9e9a5878c7e0fcea78d012baf4e597ecd990d21afffdc566a40179102ce296e"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPreIntentHook.sol",
+      "symbol": "validateSignalIntent",
+      "line": 106,
+      "end_line": 112,
+      "sha256": "3dfa9175617b8ce6d9f31f5bd0319f0c4545faf58faa7570b631bc07407ca26b"
+    },
+    {
+      "path": "contracts/hooks/WhitelistPreIntentHook.sol",
+      "symbol": "_validateDepositorOrDelegate",
+      "line": 116,
+      "end_line": 123,
+      "sha256": "912912321afa310e2903f6e5fc4f318fed5763f5ae16880401f80357139c4df6"
+    },
+    {
+      "path": "contracts/lib/ReferralFeeLib.sol",
+      "symbol": "validateReferralFees",
+      "line": 43,
+      "end_line": 68,
+      "sha256": "5b7df46f502578c12b976557c367753833521f282ebc1946cee8ea0a9aa247f9"
+    },
+    {
+      "path": "contracts/lib/ThresholdSigVerifierUtils.sol",
+      "symbol": "verifyWitnessSignatures",
+      "line": 29,
+      "end_line": 85,
+      "sha256": "69671fdc1efc975fee85cbdefdca05f6d6aa45d4f24511e77f778f7895ffc9c7"
+    },
+    {
+      "path": "contracts/oracles/ChainlinkOracleAdapter.sol",
+      "symbol": "validateConfig",
+      "line": 39,
+      "end_line": 50,
+      "sha256": "ff45b1e66f4f990a87f09164a6487453b14d38d6c061b700604df505a1ee50c4"
+    },
+    {
+      "path": "contracts/oracles/ChainlinkOracleAdapter.sol",
+      "symbol": "getRate",
+      "line": 56,
+      "end_line": 100,
+      "sha256": "260c7c9704f39d89bf079932a339df2f6cd29f0b8dc9038d796d345f34c2a660"
+    },
+    {
+      "path": "contracts/oracles/FxRateFeed.sol",
+      "anchor": "constructor(address store, bytes32 feedId, string memory feedDescription) {",
+      "line": 32,
+      "end_line": 38,
+      "sha256": "f18c3f0dce9ed8f09ddc7ba2a3702f9293f6498a75e5a9f08317248d7d1a14b9"
+    },
+    {
+      "path": "contracts/oracles/FxRateFeed.sol",
+      "symbol": "latestRoundData",
+      "line": 51,
+      "end_line": 61,
+      "sha256": "a18753ca1307c31b78864f96c8e3e4b6aa3e46be1569b51cc49212dc461d1cc1"
+    },
+    {
+      "path": "contracts/oracles/FxRateFeed.sol",
+      "symbol": "getRoundData",
+      "line": 65,
+      "end_line": 72,
+      "sha256": "f9546a68d376e030c085a85990a1ed6579022032c4857f443a113d6944c70e50"
+    },
+    {
+      "path": "contracts/oracles/FxRateFeed.sol",
+      "symbol": "setSource",
+      "line": 77,
+      "end_line": 95,
+      "sha256": "41e2f239f41b886bee0837f895af98ef8692281cc66df57378c3f7a513b384a2"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "updateRates",
+      "line": 46,
+      "end_line": 55,
+      "sha256": "366338895fb7f4cce024706639da1043a48d47ecba3852a4d944d243c3a5912e"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "addFeed",
+      "line": 58,
+      "end_line": 65,
+      "sha256": "fedf67b1fe54196d18568de0ddff176699b263b72d4d7f4a5e3b71103257d1d4"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "setFeedLimits",
+      "line": 68,
+      "end_line": 75,
+      "sha256": "0a702a320b734e53a71f806026c6c276c0ddeec6167304e2b6991918ae029caa"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "seedFeed",
+      "line": 78,
+      "end_line": 93,
+      "sha256": "2801d79c4faecdf2f14accfed21e546f4530563ea769fb9a302f1be9719a7c97"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "emergencyStop",
+      "line": 96,
+      "end_line": 111,
+      "sha256": "e220584a273af707b22471e7e11493019bc0e92337f36a3c96662e98eba0d984"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "setUpdater",
+      "line": 114,
+      "end_line": 119,
+      "sha256": "c24a488625a3214eaee2bc61a2a93a198b3895a6e9503b0d16bc3532b40c76be"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "latestRoundData",
+      "line": 127,
+      "end_line": 142,
+      "sha256": "3aa2d7bcb1b3a706e28a96f10f18b87a788e90bac7bc341847d28716961130c8"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "_updateFeed",
+      "line": 156,
+      "end_line": 182,
+      "sha256": "d696e8e0a88239749c58cf5b5e41f5740a1ea26913904d7480010e429c33aa6e"
+    },
+    {
+      "path": "contracts/oracles/FxRateStore.sol",
+      "symbol": "_band",
+      "line": 184,
+      "end_line": 209,
+      "sha256": "b5f178d5bc17d42d23760c26fea115ac76216cf76e1dbede23fd56e00a72584a"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "createGroup",
+      "line": 81,
+      "end_line": 83,
+      "sha256": "281389ef3e55d523be5c95af4644e248eec3f2b9f9b6f601bcccc4493736dca4"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "transferGroupCurator",
+      "line": 90,
+      "end_line": 96,
+      "sha256": "74774f25c1b72fdd071920c798d29f2691937f969c6b2d826296cdad419c8901"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "cancelGroupCuratorTransfer",
+      "line": 102,
+      "end_line": 109,
+      "sha256": "5cf979a2783df24f3dfbe59461852051086f9cbc39aba33ce27e9cac523398da"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "acceptGroupCurator",
+      "line": 116,
+      "end_line": 125,
+      "sha256": "8b97c8a48976c1ee21b8a7a263b6b3c6f57e007b8d90647b28318c19e342013a"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "addMembers",
+      "line": 132,
+      "end_line": 139,
+      "sha256": "73647fc7fa6c07f47557dd3427af7ede0546ca37188c2f529f5ccd9c7cb2e57d"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "removeMembers",
+      "line": 146,
+      "end_line": 158,
+      "sha256": "67e43cb24b657961d0e3d322ea4d4937fada99e9a20612484ab12a43b0832e69"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "setGroupVisibility",
+      "line": 165,
+      "end_line": 169,
+      "sha256": "dbecb3535a04f864127830a21bd62b28bb6e91f370fd9bd42ee893efa01dfd74"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "joinGroup",
+      "line": 175,
+      "end_line": 178,
+      "sha256": "4e5754cba01948ed7e3a1e4be019f304e51807bf1ff95f4b78f5a8ce22fb770f"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "leaveGroup",
+      "line": 184,
+      "end_line": 190,
+      "sha256": "4cd3ff285c85124641496e390bea7d15458226672c71c8b67155201a6db58758"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "setResolver",
+      "line": 199,
+      "end_line": 205,
+      "sha256": "df632db4482a68475719db0dda1ade5ac03ee00a6fcb2ef5c3aa0ec4abd33169"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "setArbitrator",
+      "line": 212,
+      "end_line": 217,
+      "sha256": "d970b9aa9c0e77986a8690f9c2b3e9c2de10a73c941d6c3eab7d43165f1511a7"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "isMember",
+      "line": 228,
+      "end_line": 235,
+      "sha256": "dde9f6985319308e1db8de5ddb806dfd43fe057428a36a481b10cb6e1045972d"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "groupArbitrator",
+      "line": 277,
+      "end_line": 279,
+      "sha256": "615240c316f14c96b649aef45b358d27dfdd70c49546b51442adccd3b665fe13"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "_createGroup",
+      "line": 283,
+      "end_line": 289,
+      "sha256": "b4b83082cb4608cdfebabc8e2a310a7b2c33998b9bce9614220664a61f5f406a"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "_addMember",
+      "line": 291,
+      "end_line": 297,
+      "sha256": "becae43408a8ed043bfae9060c758a45b401659acb39943ed3d2b244c45196ab"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "_requireGroupCurator",
+      "line": 299,
+      "end_line": 303,
+      "sha256": "76b705282e35fbdb6e0b6637b0dee99aac879cbd6be14475ec6bb0934b74f743"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "_requirePublicGroup",
+      "line": 305,
+      "end_line": 309,
+      "sha256": "40341f62f0d242a8768f442a2832c136d40d5e17684b07dd799f44bb636b4712"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "_resolverSaysYes",
+      "line": 318,
+      "end_line": 327,
+      "sha256": "57b6bc16488a242b4d794ec3bfbc57263f39c388a4a5408cdfe6bea46cf70a61"
+    },
+    {
+      "path": "contracts/registries/AddressGroupRegistry.sol",
+      "symbol": "_resolverGasLimit",
+      "line": 332,
+      "end_line": 334,
+      "sha256": "32d81136af37b5579e8424179fd4ae68b957d6c28eff9b4eaedcc16a1d04883f"
+    },
+    {
+      "path": "contracts/registries/EscrowRegistry.sol",
+      "symbol": "addEscrow",
+      "line": 33,
+      "end_line": 41,
+      "sha256": "f8d7efdc372b4c3bed0d7cc1cabd1a38989f9c55e5960564189b275586657551"
+    },
+    {
+      "path": "contracts/registries/EscrowRegistry.sol",
+      "symbol": "removeEscrow",
+      "line": 48,
+      "end_line": 55,
+      "sha256": "ac63bc8b0f792e5159bad0d3d996cad6eb407e262b392a4ed877b5a479ce3664"
+    },
+    {
+      "path": "contracts/registries/EscrowRegistry.sol",
+      "symbol": "setAcceptAllEscrows",
+      "line": 62,
+      "end_line": 66,
+      "sha256": "0e5ca920021180e02c15287f61c4436512f748ffc2710507001e39dae4b68315"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "symbol": "onlyWriter",
+      "line": 21,
+      "end_line": 24,
+      "sha256": "d1b3cfb9c0b99d2163665d906d70bdf0deead443851c32f158f94aa95c1ec03f"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "symbol": "addNullifier",
+      "line": 41,
+      "end_line": 47,
+      "sha256": "a9ba4f7d994baa1839b1341edc99a84b7e5a852b52987071e7c7b2af1e7dd707"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistry.sol",
+      "symbol": "addWritePermission",
+      "line": 56,
+      "end_line": 63,
+      "sha256": "a08c510e9cac957171870b9be5052133a241564b8b63de12086e88318b4b5968"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV2.sol",
+      "symbol": "onlyWriter",
+      "line": 30,
+      "end_line": 33,
+      "sha256": "f78a929a34f60000698604ea7c04ddbbcce340ed7e0b95e5990a94ea511ccb54"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV2.sol",
+      "symbol": "isNullified",
+      "line": 40,
+      "end_line": 43,
+      "sha256": "bb1c81b87db40e305c08494cbd5b6239f90a88ed411c296835131c8d895c4bf3"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV2.sol",
+      "symbol": "addNullifier",
+      "line": 45,
+      "end_line": 59,
+      "sha256": "57198e344e779ad9e20bde1f45f82213656ed5247553e6d744bff5f1880bdb66"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV3.sol",
+      "symbol": "onlyWriter",
+      "line": 32,
+      "end_line": 35,
+      "sha256": "f78a929a34f60000698604ea7c04ddbbcce340ed7e0b95e5990a94ea511ccb54"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV3.sol",
+      "symbol": "intentHashByNullifier",
+      "line": 43,
+      "end_line": 46,
+      "sha256": "563af7a98c26027acfba384298e385f0914a1a1ee3df8bc5cf29c6e90750dafb"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV3.sol",
+      "symbol": "isNullified",
+      "line": 48,
+      "end_line": 50,
+      "sha256": "783da2ab76c722d6bb12f6655124d9e5186aaf9e67455c73008869dfb194f3f6"
+    },
+    {
+      "path": "contracts/registries/NullifierRegistryV3.sol",
+      "symbol": "addNullifier",
+      "line": 52,
+      "end_line": 60,
+      "sha256": "c4924112b31a0f39f2eaec8cc5e5f3d707b0db419aaa3666d27d6c85630ba7c7"
+    },
+    {
+      "path": "contracts/registries/OrchestratorRegistry.sol",
+      "symbol": "addOrchestrator",
+      "line": 35,
+      "end_line": 41,
+      "sha256": "c42fa2ab62a020e912cb880644a84d1a85148dbe752269463eb62c16e887a3ff"
+    },
+    {
+      "path": "contracts/registries/OrchestratorRegistry.sol",
+      "symbol": "removeOrchestrator",
+      "line": 48,
+      "end_line": 54,
+      "sha256": "ae3b2f445f2f512cfc1353ae6271e6c852941b61d02f44ec84f03a4d4465113c"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "addPaymentMethod",
+      "line": 44,
+      "end_line": 61,
+      "sha256": "d4088f450481e7491c637d2c9691588566cd476148494e1c43a987cbdd41d892"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "removePaymentMethod",
+      "line": 68,
+      "end_line": 81,
+      "sha256": "7ec27c04541d2d30c782965a4f762cd92b68ed295a319bdf7709a471e105e6af"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "addCurrencies",
+      "line": 88,
+      "end_line": 95,
+      "sha256": "0774ae51565195cf422b89bd3df3ac7076a2c2b1d98a41675196f772389acc68"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "removeCurrencies",
+      "line": 102,
+      "end_line": 108,
+      "sha256": "a64bac8fa3b35dfd4cc3da8cc656cd2a43034c24a2e5e811b870e9412562800f"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "getPaymentMethods",
+      "line": 116,
+      "end_line": 118,
+      "sha256": "f5364746b027a235b18f2676c8644af91c4adeca648d288db5fd22679e5f9b02"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "getVerifier",
+      "line": 120,
+      "end_line": 122,
+      "sha256": "b142cda7ab306dbb28d4d91a907fb58c22c9237985b42aec396d9e54f4259a1a"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "_addCurrency",
+      "line": 134,
+      "end_line": 141,
+      "sha256": "a5eb265410c9deab7b69cf93d00b3f1c1b3a2f985dbc2994a64cfe7f3b91f5ef"
+    },
+    {
+      "path": "contracts/registries/PaymentVerifierRegistry.sol",
+      "symbol": "_removeCurrency",
+      "line": 143,
+      "end_line": 149,
+      "sha256": "1c8b05cdae36656158052611420323f9fe1da50bb8ed83953d7ee81bed8550ad"
+    },
+    {
+      "path": "contracts/registries/RelayerRegistry.sol",
+      "symbol": "addRelayer",
+      "line": 32,
+      "end_line": 40,
+      "sha256": "73f37b64382b59bee498a678c96f49a6ce166572567f46bf1bb9a29825fa90f7"
+    },
+    {
+      "path": "contracts/registries/RelayerRegistry.sol",
+      "symbol": "removeRelayer",
+      "line": 47,
+      "end_line": 54,
+      "sha256": "56921d4bc68a5d465c6061fa3680304fcb4e5ebdac438c2016e2e8cc339515e5"
+    },
+    {
+      "path": "contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol",
+      "symbol": "onlyOrchestrator",
+      "line": 48,
+      "end_line": 51,
+      "sha256": "7c7def52e994eafa5ed1d6bf3c6d45875c890ca549ee42b522787b2b51ba81fe"
+    },
+    {
+      "path": "contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol",
+      "symbol": "addPaymentMethod",
+      "line": 81,
+      "end_line": 88,
+      "sha256": "6aa94f22e362c7db652ff7820d540d198395ff9598ccb9cbc1ead836ce4e59b6"
+    },
+    {
+      "path": "contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol",
+      "symbol": "removePaymentMethod",
+      "line": 94,
+      "end_line": 101,
+      "sha256": "510877bc6365022e4087b7ad27f7008f080f77db4459b5a1c5375d146fc8f8db"
+    },
+    {
+      "path": "contracts/unifiedVerifier/BaseUnifiedPaymentVerifierV3.sol",
+      "symbol": "_validateAndAddNullifier",
+      "line": 128,
+      "end_line": 131,
+      "sha256": "6672aa374d035c7bcea68b06a93550a8d43d7b87b3b88ca2fd9d82eb012acca9"
+    },
+    {
+      "path": "contracts/unifiedVerifier/DisputeVerifier.sol",
+      "symbol": "verifyDispute",
+      "line": 52,
+      "end_line": 78,
+      "sha256": "a4a242fd43b39309c0beeaa1a6826e771aba61c5c23d11b2d757bf35a0fc6592"
+    },
+    {
+      "path": "contracts/unifiedVerifier/DisputeVerifierV2.sol",
+      "symbol": "verifyDispute",
+      "line": 66,
+      "end_line": 90,
+      "sha256": "29e835647fb7c4266a13939b25b292dc11e68dc017f01c5e02122394e9392030"
+    },
+    {
+      "path": "contracts/unifiedVerifier/DisputeVerifierV2.sol",
+      "symbol": "_disputeAttestationStructHash",
+      "line": 125,
+      "end_line": 127,
+      "sha256": "8c531c14ef75286a295ef2b0f9128ee38ccbd9fe6307d3d7f4165401fb222a76"
+    },
+    {
+      "path": "contracts/unifiedVerifier/DisputeVerifierV2.sol",
+      "symbol": "_anyBoundToIntent",
+      "line": 129,
+      "end_line": 134,
+      "sha256": "1692a96e978bce07988fac5d2d731dc2aabee5b414dbfff810d8c97c9dd7a718"
+    },
+    {
+      "path": "contracts/unifiedVerifier/MultiAttestationVerifier.sol",
+      "symbol": "verify",
+      "line": 63,
+      "end_line": 76,
+      "sha256": "41f3e6e15c5bb3754517212bc07a9c2363fc637e4bb3862f756303c368efa425"
+    },
+    {
+      "path": "contracts/unifiedVerifier/SimpleAttestationVerifier.sol",
+      "symbol": "verify",
+      "line": 56,
+      "end_line": 74,
+      "sha256": "922c679163f96a9d19f690981d46a32094e6bed2b68c1fb88dea8febd9ae920b"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "symbol": "verifyPayment",
+      "line": 133,
+      "end_line": 173,
+      "sha256": "4266492c884393e83e629d7e8b22f73a89622b58695887881a898e350b036e74"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "symbol": "_verifyAttestation",
+      "line": 193,
+      "end_line": 224,
+      "sha256": "ca504fd52ec0f753985c4a2a8edf714aa81dcfd5c1e695477f6d38f5208eba52"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "symbol": "_validateIntentSnapshot",
+      "line": 230,
+      "end_line": 261,
+      "sha256": "3466f892079a3f240b91ce1ffa660620e4b4ade9845f0da5b3cfb009d8529ce9"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "symbol": "_validateSnapshotAgainstIntent",
+      "line": 263,
+      "end_line": 278,
+      "sha256": "710da0579c6a80f8ea9ab7b56ed043e0132b2a64b85d17ba2f1cfa6f39de853c"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV3.sol",
+      "symbol": "_nullifyPayment",
+      "line": 296,
+      "end_line": 299,
+      "sha256": "d73299ea5d1f00fc73a5c78f5b722f657ff605e6e3b544090e80baf23364b287"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "symbol": "verifyPayment",
+      "line": 113,
+      "end_line": 153,
+      "sha256": "90cc5b8ac3650028489baa7ad5a659013fce7c81fd5d102590cbe948ffd6012a"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "symbol": "_verifyAttestation",
+      "line": 173,
+      "end_line": 204,
+      "sha256": "ca504fd52ec0f753985c4a2a8edf714aa81dcfd5c1e695477f6d38f5208eba52"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "symbol": "_validateIntentSnapshot",
+      "line": 210,
+      "end_line": 247,
+      "sha256": "c08e974fefd5690e8d9419a69392a4927bee5c2bda9d0007f576323a7e6680f8"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "symbol": "_validateSnapshotAgainstIntent",
+      "line": 249,
+      "end_line": 268,
+      "sha256": "1bb4180ab8670039ee4a1f9831493a2490cfa1fb69cd20bc2c4baa246b406d2f"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV4.sol",
+      "symbol": "_nullifyPayment",
+      "line": 286,
+      "end_line": 289,
+      "sha256": "d73299ea5d1f00fc73a5c78f5b722f657ff605e6e3b544090e80baf23364b287"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "verifyPayment",
+      "line": 125,
+      "end_line": 167,
+      "sha256": "51341f4f77417c368dea67be627fc1a7a0da3013f0169873d661c478d465279d"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "_verifyAttestation",
+      "line": 193,
+      "end_line": 224,
+      "sha256": "ca504fd52ec0f753985c4a2a8edf714aa81dcfd5c1e695477f6d38f5208eba52"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "_validateIntentSnapshot",
+      "line": 230,
+      "end_line": 267,
+      "sha256": "c08e974fefd5690e8d9419a69392a4927bee5c2bda9d0007f576323a7e6680f8"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "_validateSnapshotAgainstIntent",
+      "line": 269,
+      "end_line": 288,
+      "sha256": "1bb4180ab8670039ee4a1f9831493a2490cfa1fb69cd20bc2c4baa246b406d2f"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "_nullifyPayment",
+      "line": 305,
+      "end_line": 309,
+      "sha256": "dd504e3faea3951172cce433a30010ab5277fbf021415127e693e447f11d3b2c"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "_calculateReleaseAmount",
+      "line": 314,
+      "end_line": 319,
+      "sha256": "0d13a00710d9bd4154b017af29df3ab6aed1a70a815484319006b92ce5309b0a"
+    },
+    {
+      "path": "contracts/unifiedVerifier/UnifiedPaymentVerifierV5.sol",
+      "symbol": "_emitPaymentDetails",
+      "line": 324,
+      "end_line": 334,
+      "sha256": "575a44a3e7ed68d2b6d53fbd0a4e4e15aeca2fa55ff7b37e9d7f573b00be76af"
+    },
+    {
+      "path": "deploy/25_add_generic_zelle_payment_method.ts",
+      "symbol": "REMOVED_PAYMENT_METHODS",
+      "line": 21,
+      "end_line": 24,
+      "sha256": "059f3d784e70256c9392f73b9b53d54eee9b77a53ad6c22d9b192ec100f1eccb"
+    },
+    {
+      "path": "deploy/27_remove_legacy_zelle_payment_methods.ts",
+      "symbol": "removeLegacyZelleVerifierRegistrations",
+      "line": 76,
+      "end_line": 93,
+      "sha256": "31b673369f64acc1ae6217a13202b7bf26216a633f8078ed32613283fb2dc361"
+    },
+    {
+      "path": "deploy/35_add_mercury_payment_method.ts",
+      "anchor": "export default createStagingPaymentMethodLane({",
+      "line": 6,
+      "end_line": 12,
+      "sha256": "4216d828b4d5f068c1bc1e536c2bee8d242e6b2343a2d29610f21a854ef045a5"
+    },
+    {
+      "path": "deployments/base/DisputeProtectionPolicyOptIn.json",
+      "anchor": "\"metadata\":",
+      "line": 1048,
+      "end_line": 1194,
+      "sha256": "2ce5d826d1f2d932f4eb43d219b07c571def42ca69f78f82dc24616cba07fd1f"
+    },
+    {
+      "path": "deployments/outputs/platforms/snapshots/base/luxon_2026-03-16T12-48-02.json",
+      "anchor": "\"paymentMethodHash\": \"0xaea63ef983458674f54ee50cdaa7b09d80a5c6c03ed505f51c90b0f2b54abb01\",",
+      "line": 2,
+      "end_line": 8,
+      "sha256": "4f1a05fbf1140115d439dad20204e219c1997e68527ce3da424e5e8d57de0d13"
+    },
+    {
+      "path": "deployments/outputs/platforms/snapshots/base/n26_2026-03-16T12-47-17.json",
+      "anchor": "\"paymentMethodHash\": \"0xd9ff4fd6b39a3e3dd43c41d05662a5547de4a878bc97a65bcb352ade493cdc6b\",",
+      "line": 2,
+      "end_line": 6,
+      "sha256": "74d20aa34bb82635588cfafe5019b36d6e8544f33cf53bbcbc653a82fcdb350f"
+    },
+    {
+      "path": "deployments/outputs/platforms/snapshots/base/zelle-bofa_2026-03-16T12-46-39.json",
+      "anchor": "\"paymentMethodHash\": \"0x4bc42b322a3ad413b91b2fde30549ca70d6ee900eded1681de91aaf32ffd7ab5\",",
+      "line": 2,
+      "end_line": 6,
+      "sha256": "b350c0bd1228374e9fb916404d972384933ec35dc2cbb191b08cf6bc5f985a7c"
+    },
+    {
+      "path": "deployments/outputs/platforms/snapshots/base/zelle-chase_2026-03-16T12-46-25.json",
+      "anchor": "\"paymentMethodHash\": \"0x6aa1d1401e79ad0549dced8b1b96fb72c41cd02b32a7d9ea1fed54ba9e17152e\",",
+      "line": 2,
+      "end_line": 6,
+      "sha256": "318434fdbe5b30c4804f8df5bf4f6d280c3bad804c43a43369e77ae89617530e"
+    },
+    {
+      "path": "deployments/outputs/platforms/snapshots/base/zelle-citi_2026-03-16T12-46-13.json",
+      "anchor": "\"paymentMethodHash\": \"0x817260692b75e93c7fbc51c71637d4075a975e221e1ebc1abeddfabd731fd90d\",",
+      "line": 2,
+      "end_line": 6,
+      "sha256": "5c2f3ed95d5144578564a8b39099f388b25ed8d046d5cec1a5c30f5a2a552ddb"
+    },
+    {
+      "path": "deployments/outputs/safe-batches/base_upv5_cutover.json",
+      "anchor": "\"transactions\": [",
+      "line": 12,
+      "end_line": 223,
+      "sha256": "cfb1253c096662ebfbdca2b428f38c08f1d8c8b4ce28c31673993f1bc87ef2f9"
+    },
+    {
+      "path": "deployments/outputs/upv5-cutover-base_staging.json",
+      "anchor": "\"routes\": [",
+      "line": 14,
+      "end_line": 350,
+      "sha256": "0c1b78b80f2cbbffacf8508b438c3b8684530784e4aa155fd0dc44a278c4694e"
+    },
+    {
+      "path": "deployments/outputs/upv5-cutover-base_staging.json",
+      "anchor": "\"transactions\": [",
+      "line": 173,
+      "end_line": 350,
+      "sha256": "f37e7546fa45eb67d1bf0a60774d447b29a4c44ac942c627cf849b7230b4bd55"
+    },
+    {
+      "path": "deployments/parameters.ts",
+      "symbol": "FX_RATE_FEEDS",
+      "line": 60,
+      "end_line": 65,
+      "sha256": "a289dcbaad9028fc8da4880788b18bc671fd05b09da43012ebc5ed3bb8df6d1a"
+    },
+    {
+      "path": "deployments/parameters.ts",
+      "symbol": "UPV4_BASE_RELEASE",
+      "line": 171,
+      "end_line": 222,
+      "sha256": "619beb013101e68b58817759b68cbb9286759604aaf830db70fdb1b7a72ed1df"
+    },
+    {
+      "path": "deployments/upv5Cutover.ts",
+      "symbol": "buildUpv5CutoverCalls",
+      "line": 301,
+      "end_line": 320,
+      "sha256": "3f75fcee424dcc31d866236cf3f83a63dd57a032a3d62bcf68a65895a18b64c7"
+    },
+    {
+      "path": "deployments/upv5Postconditions.ts",
+      "symbol": "evaluateUpv5Postconditions",
+      "line": 132,
+      "end_line": 181,
+      "sha256": "9d1481737581c2d589c6841dd40e21a7609f8f37aab8eb6991f338bbe1e256b5"
+    },
+    {
+      "path": "deployments/verifiers/mercury.ts",
+      "symbol": "MERCURY_CURRENCIES",
+      "line": 6,
+      "end_line": 6,
+      "sha256": "db9396dcc23891c645ff641593c4420898d7593de91314ec1b0d1374f78e71fb"
+    },
+    {
+      "path": "packages/contracts/scripts/extractors/disputeStack.ts",
+      "symbol": "buildDisputeStackManifest",
+      "line": 431,
+      "end_line": 531,
+      "sha256": "182e26d3cca8b83091e5bacc249a4b090578fb323914f50edd8b468566899720"
+    },
+    {
+      "path": "test-foundry/deterministic/escrow/EscrowV2BranchStatePause.t.sol",
+      "anchor": "function test_RetainOnEmptyPreservesDepositAfterFullSettlement() public {",
+      "line": 76,
+      "end_line": 85,
+      "sha256": "57e16fca5711d7bdec05d5df2b7923fb9aa9cd798d4a704112b95865be13c7ea"
+    },
+    {
+      "path": "test-foundry/deterministic/escrow/EscrowV2Delegation.t.sol",
+      "anchor": "function test_EffectiveRateFallsBackToFloorWhenManagerReverts() public {",
+      "line": 193,
+      "end_line": 197,
+      "sha256": "396a6b9e99efca6f0f4d08bdbe707cf4af9ed60abe15862754e5c240296bdc4a"
+    },
+    {
+      "path": "test-foundry/deterministic/escrow/EscrowV2Delegation.t.sol",
+      "anchor": "function test_EffectiveRateIsZeroWhenManagerDisablesPair() public {",
+      "line": 212,
+      "end_line": 216,
+      "sha256": "63838ed3a7101a2e35309fd97ec91070bcdaf4bd715ee5cb9ae97c5257b3216d"
+    },
+    {
+      "path": "test-foundry/deterministic/escrow/EscrowV2Lifecycle.t.sol",
+      "anchor": "function test_LockFundsReclaimsExpiredIntentAtMaximumIntentCount() public {",
+      "line": 135,
+      "end_line": 145,
+      "sha256": "71f3d1e50713708253f25646b64839570e9b194653f8afb2cb8f39c2e30cee7b"
+    },
+    {
+      "path": "test-foundry/deterministic/escrow/EscrowV2Lifecycle.t.sol",
+      "anchor": "function test_UnlockAndTransferFundsCollectsDustWhenClosingNearZero() public {",
+      "line": 236,
+      "end_line": 250,
+      "sha256": "1101a84d183a6a306db1523555d0cd735aa81fee8e4c30bf67fbe8742a91e3cf"
+    },
+    {
+      "path": "test-foundry/deterministic/guardian/IntentGuardian.t.sol",
+      "anchor": "function test_MaxCostRevertsAtomicallyThenAcceptsExactQuote() public {",
+      "line": 254,
+      "end_line": 269,
+      "sha256": "290cbb3a35b5fa3f11fbcef52a098aa8c04524d8e3e17180db30965a628f6f3b"
+    },
+    {
+      "path": "test-foundry/deterministic/guardian/IntentGuardian.t.sol",
+      "anchor": "function test_PrepaidExtensionIsNotRefundedWhenIntentTerminatesImmediately() public {",
+      "line": 315,
+      "end_line": 328,
+      "sha256": "452f7e14e0165c53686a8a51b69da834468f4e67c5ab5a17428ad0ca9c67fbe3"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicy.t.sol",
+      "anchor": "function test_SettledIntentKeepsSnapshottedWindowAcrossRiskWindowChanges() public {",
+      "line": 271,
+      "end_line": 279,
+      "sha256": "16b92e68ed6bfe4d47793ddc97f839120eae4dd5e6b9721685ba80cad6904199"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicy.t.sol",
+      "anchor": "function test_SubmitDisputeRejectsInvalidEvidenceButRemainsValidUntilCollateralRelease() public {",
+      "line": 379,
+      "end_line": 409,
+      "sha256": "b0a4c01fba96edef4e7c39095cb2bef2e2efb3b93da1edaefac163901f0bf7ad"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_SettlementZeroWindowCreatesNoRecord() public {",
+      "line": 130,
+      "end_line": 137,
+      "sha256": "f639fa090c235c69639e45185e29c712424cdfe7a0ad4946a3b2a21079686e90"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_NonStakeTokenCreatesNoRecordOrEvent() public {",
+      "line": 138,
+      "end_line": 148,
+      "sha256": "62dd4dfa8265c4a0439fd26ef94fb716f3ba488bbf2c2173800f178662e3dd5e"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_StakeBoundaryEqualLocksStake() public {",
+      "line": 155,
+      "end_line": 161,
+      "sha256": "1f30f56a03a2daa8c764758e1b89bdb4999c01d70ed9e48ec5f27be8e2b879ed"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_StakeBoundaryShortDefers() public {",
+      "line": 162,
+      "end_line": 167,
+      "sha256": "c3b41faf70f277aa38451877d5b1369b5310a250a45f17cb89114f8c685a5246"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_DelegatedStakeOwnerIsUsed() public {",
+      "line": 175,
+      "end_line": 179,
+      "sha256": "9b6da469c43176fd9135bba39ecd4ae803c9dc6ca56f7f94d72da8bc9c0993e8"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_StakeWithdrawnBeforeSettlementDefers() public {",
+      "line": 180,
+      "end_line": 185,
+      "sha256": "2ba7587a142d296394a7620e75f1e92d3a6094fa7ded2d00d39a3e54a34850a6"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_DelegationRevokedBeforeSettlementFallsBackToTaker() public {",
+      "line": 186,
+      "end_line": 193,
+      "sha256": "8b5448f4eb54c66795f25de6a816f109de74fe477858cf9f1266e71426dcda52"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_TwoSettlementsCompeteForOneStake() public {",
+      "line": 194,
+      "end_line": 200,
+      "sha256": "85974506f07ae36e3e7c317d4c3952fa6eae758f93c2d9600f872c37624ba3a4"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_FundDeferredLocksNetForRecipient() public {",
+      "line": 212,
+      "end_line": 218,
+      "sha256": "d5998d291f3e0341f4bebbe73deed7d8c0ae79a847aeacea777efef4f36b209c"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_FundTwiceRevertsInVault() public {",
+      "line": 224,
+      "end_line": 232,
+      "sha256": "9f6319ca9e181df14114bde578dccb4645d301a6d447e00223434cf774cc6c74"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_DisputeOnStakePaysGrossAndClearsRecord() public {",
+      "line": 243,
+      "end_line": 250,
+      "sha256": "37b77235ac1d767c21efccf3ce2359e0c05bb6a4de34770ebe597313ebe17fe5"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_DisputeAfterReleaseReverts() public {",
+      "line": 257,
+      "end_line": 264,
+      "sha256": "464660fa63909b8181fe90de40a5a33185f1eb5a8f4f4b51a06a33ffbb95f765"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2.t.sol",
+      "anchor": "function test_BatchReleaseIsAtomic() public {",
+      "line": 324,
+      "end_line": 344,
+      "sha256": "a6d711a4ccaa248e94d86917b1862e9d742746b45be3f45350404b9187797c54"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/DisputeProtectionPolicyV2Settlement.t.sol",
+      "anchor": "function test_TrailingSettlementWordsAreIgnored() public {",
+      "line": 112,
+      "end_line": 117,
+      "sha256": "609eb9dc3a2429690d5c4b510ebf0e689618f1dd5d9ad5b1956c2d91a4b477a7"
+    },
+    {
+      "path": "test-foundry/deterministic/hooks/WhitelistPolicy.t.sol",
+      "anchor": "function test_BootstrapDepositsRejectsAlreadyBootstrappedDeposit() public {",
+      "line": 192,
+      "end_line": 206,
+      "sha256": "e7190910fbb605faeb64b851f7d0cb55bcda0845a52c7f55aa4ebb65563ef7b5"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_RelayerTakerUsesStakeOwnerCollateral() public {",
+      "line": 41,
+      "end_line": 58,
+      "sha256": "ee6ff02a46d030d4d528495b7d5e1138e026c4ccc8ae75ff90d1d47435a9adbf"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_RelayerTakerDefersUncoveredPayout() public {",
+      "line": 60,
+      "end_line": 69,
+      "sha256": "5631b27499ae8d07ae82a95f128d73b1639247714eda5da33ba2d06d10e9109f"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_ZeroWindowPaysNormallyWithoutRecord() public {",
+      "line": 92,
+      "end_line": 99,
+      "sha256": "66c81e199a960ad468b9966c2b541d1aec696cd4344155ad48d3da37ecce5bcd"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_TakerRemovedAfterSignalStillPaysNow() public {",
+      "line": 186,
+      "end_line": 195,
+      "sha256": "9f240119987d969edee0fe91989faaa4975692266d47d24dc2c3fef6250148c0"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_DeferredSettlementIgnoresTrailingSettlementWords() public {",
+      "line": 227,
+      "end_line": 238,
+      "sha256": "7155ffaa684f3161dc9f0ffeb3457d667f301e036862cddd2aed0bcea3a515f2"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_StakeCoveredPaysNowAndLocksStake() public {",
+      "line": 240,
+      "end_line": 249,
+      "sha256": "cfb996af478c87edcc1e8288c1dfa811103b04f65760934c0ec52f10ca5248e1"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_DeferredDisputePaysDepositorNet() public {",
+      "line": 262,
+      "end_line": 285,
+      "sha256": "92423663c9200a13becf4892799b951fa7a9d7f4a34051ff8f48e1436ab6bd89"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_DeferredPayoutReachesRecipientThatCannotCallTheVault() public {",
+      "line": 287,
+      "end_line": 307,
+      "sha256": "1884d2476c36bd2b7d2bfd4287059f6d738dde42082983737ac7d85c73180482"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutCascade.t.sol",
+      "anchor": "function test_OverpaymentIsCappedBeforeCascade() public {",
+      "line": 335,
+      "end_line": 344,
+      "sha256": "1129b7ebc3300be67af2c4d61dc3ad4b0f8401b279d9bfcb9c067fa4a7b557a5"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutDepositClosure.t.sol",
+      "anchor": "function test_ProtectedFulfilClosesExhaustedDepositAndDefersNet() public {",
+      "line": 11,
+      "end_line": 13,
+      "sha256": "370847b538e370377edf5ebc267728c384726aa3b71834404510d0876ab5e55e"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutDepositClosure.t.sol",
+      "anchor": "function test_ProtectedFulfilClosesDustDepositAndDefersNet() public {",
+      "line": 15,
+      "end_line": 17,
+      "sha256": "8d063fd1aeef8ea07aad1c73e8ab48e05be6b3dff35e5efde390929880296731"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutDepositClosure.t.sol",
+      "anchor": "function test_ProtectedManualReleaseClosesExhaustedDepositAndPaysRecipient() public {",
+      "line": 19,
+      "end_line": 21,
+      "sha256": "4e649b7baf4b6a9ce87783657e318b6a3e938fe82400a843c583c6aeb5e4f13a"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutDepositClosure.t.sol",
+      "anchor": "function test_ProtectedManualReleaseClosesDustDepositAndPaysRecipient() public {",
+      "line": 23,
+      "end_line": 25,
+      "sha256": "33392f6a2c60c9aba601132db70e80e92c81979b62da4f2fb3d01ade76dc7931"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DeferredPayoutDepositClosure.t.sol",
+      "anchor": "function test_FailedSettlementPreservesFinalDepositAndRollsBackPayment() public {",
+      "line": 27,
+      "end_line": 58,
+      "sha256": "0e9f76b7a4983b47593e67704e78c517c0a8fde22e22c1f02708fe8dd67d261f"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/DisputeLifecycleHookOrchestratorV3.t.sol",
+      "anchor": "function test_ManualReleaseRetainsStakeButRejectsDisputeWithoutPaymentBinding() public {",
+      "line": 252,
+      "end_line": 275,
+      "sha256": "af57a1435378075ee768eedf63309958cf5018273e3274b49976cec2089ec321"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/FxRateFeedEscrowV2.t.sol",
+      "anchor": "function test_StaleFeedHaltsPair() public {",
+      "line": 133,
+      "end_line": 136,
+      "sha256": "045fba1e93100948e701cbec92a4e3ca4504d95ab2b2dafb8f42e5d9feebf90d"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/FxRateFeedEscrowV2.t.sol",
+      "anchor": "function test_SetSourceKeepsDepositsWorking() public {",
+      "line": 147,
+      "end_line": 161,
+      "sha256": "0a81b007489c36d4f2c54560fd5f538c6fbebdb1e23c271bbb097ca40e0f4c04"
+    },
+    {
+      "path": "test-foundry/deterministic/integration/SettlementPolicySwap.t.sol",
+      "anchor": "function test_SuccessorSettlesWhilePredecessorReleasesOwnLock() public {",
+      "line": 8,
+      "end_line": 50,
+      "sha256": "01093d06da8f49bf62641001e697878405dba02f98e46625ce2e19ecba4da372"
+    },
+    {
+      "path": "test-foundry/deterministic/oracles/FxRateStore.t.sol",
+      "anchor": "function test_UpdateRatesIsAtomic() public {",
+      "line": 225,
+      "end_line": 236,
+      "sha256": "84f1728ae4a17c42ac5c9bee2abe8d473b34114f01ee7f8621ab21cd87f5b844"
+    },
+    {
+      "path": "test-foundry/deterministic/oracles/FxRateStore.t.sol",
+      "anchor": "function test_EmergencyStopRejectsUnregisteredAtomically() public {",
+      "line": 288,
+      "end_line": 297,
+      "sha256": "68699f329b3f9ac29c1a36f485c0772bf4731f9b0fd3ae697ed6a56c5ed896ca"
+    },
+    {
+      "path": "test-foundry/deterministic/oracles/FxRateStore.t.sol",
+      "anchor": "function test_RecoveryAfterStopViaSetUpdaterAndSeed() public {",
+      "line": 299,
+      "end_line": 316,
+      "sha256": "9512dfb8b1a1ea0288bc8d80039832b8d7ba68335de2441b4d6ba017943da23b"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV3Lifecycle.t.sol",
+      "anchor": "function test_CancelRevertingHookBlocksCancellation() public {",
+      "line": 53,
+      "end_line": 68,
+      "sha256": "8ed0cd4a6527d1fe926003101d7beedb1e5005fc0acb8623eea761f9db5396ae"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV3Lifecycle.t.sol",
+      "anchor": "function test_EscrowPruneRevertingHookBlocksPrune() public {",
+      "line": 70,
+      "end_line": 78,
+      "sha256": "2d733fab82c93099cc423767890023dc35d1e10132b87949ec389e919e981158"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV3Lifecycle.t.sol",
+      "anchor": "function test_OrphanCleanupRevertingHookBlocksCleanup() public {",
+      "line": 80,
+      "end_line": 92,
+      "sha256": "ff6c01493355c20c0d2ebfa4754a4536172e164c4c06e817ca2a80350f6d1c25"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV3Lifecycle.t.sol",
+      "anchor": "function test_FulfillBelowDepositMinimumSettlesVerifiedAmountAndReturnsRemainder() public {",
+      "line": 124,
+      "end_line": 135,
+      "sha256": "e356a1eeae5da13f7aa31c963ce84bceafa1e848627c573e66cfa82f42030757"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV4Arbitrator.t.sol",
+      "anchor": "function test_SignalCopiesGroupArbitratorAndChangesOnlyReachNewIntents() public {",
+      "line": 94,
+      "end_line": 115,
+      "sha256": "271007996fbb9a3a46370e6a1dc0e3106b762f090b24750a0301507fd4d5b6fb"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV4Arbitrator.t.sol",
+      "anchor": "function test_PartialReleaseChargesFeesOnReleasedAmountAndReturnsTheRest() public {",
+      "line": 215,
+      "end_line": 233,
+      "sha256": "beee6b0f849e836d804a5b7f42c09071aa5ac011af263f8b43f897ea64c40eba"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV4Lifecycle.t.sol",
+      "anchor": "function test_PolicyDisabledAfterSignalPaysNow() public {",
+      "line": 174,
+      "end_line": 182,
+      "sha256": "85e151b272661ec18c5f63707d2e47b9434c8c20b0550f1f8cd0a96b594a76e6"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV4Lifecycle.t.sol",
+      "anchor": "function test_WhitelistEnabledAfterSignalStillCallsPolicy() public {",
+      "line": 214,
+      "end_line": 222,
+      "sha256": "eb744ace70f5aaa97c78f843c9a46a2c6d22ced61c38cd20f5a0813c9fec0e70"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/OrchestratorV4Validation.t.sol",
+      "anchor": "function test_FulfillRejectsPaymentMethodRemovedAfterSignal() public {",
+      "line": 96,
+      "end_line": 101,
+      "sha256": "144c4c18b917da30dad4e44db81f556f7c82777a91b6d914dfacf5208dbd682b"
+    },
+    {
+      "path": "test-foundry/deterministic/orchestrator/PreIntentHook.t.sol",
+      "anchor": "function test_SignatureHookRejectsDepositWithoutSigner() public {",
+      "line": 399,
+      "end_line": 407,
+      "sha256": "1ad284d97cc41e8abf38105254d98846e4bfd42bf80b50cad3e97ce54ca971d0"
+    },
+    {
+      "path": "test-foundry/deterministic/periphery/DepositCreationGuard.t.sol",
+      "anchor": "function test_ValidateBeforeCreateRejectsStaleCounter() public {",
+      "line": 42,
+      "end_line": 47,
+      "sha256": "6c7fa0585d98f37c35e59cfec5319e2c6c57233aaa9efb07fc9c24bfa1374d65"
+    },
+    {
+      "path": "test-foundry/deterministic/registries/AddressGroupRegistryResolver.t.sol",
+      "anchor": "function test_LeaveClearsCuratedMembershipButResolverStillGrants() public {",
+      "line": 86,
+      "end_line": 99,
+      "sha256": "91506d5619ca4b65f2075e73f86afe30a628a294b1a092ee3e120073d56f9c01"
+    },
+    {
+      "path": "test-foundry/deterministic/staking/StakeVault.t.sol",
+      "anchor": "function test_ControllerHandoverImmediatelyTransfersAuthorityOverExistingLocks() public {",
+      "line": 644,
+      "end_line": 671,
+      "sha256": "8711e139f71e518b9f39492811c0895b84ef9409151721a2f6199e957e6ae413"
+    },
+    {
+      "path": "test-foundry/deterministic/staking/StakeVaultV2.t.sol",
+      "anchor": "function test_RevocationClearsSelectionAndReauthorizationDoesNotRestoreIt() public {",
+      "line": 234,
+      "end_line": 248,
+      "sha256": "45fbf978b9de99479e4e70b82a82b56c634f5d833f57a3c1784a575f39bed18c"
+    },
+    {
+      "path": "test-foundry/deterministic/staking/StakeVaultV2.t.sol",
+      "anchor": "function test_ClaimWithdrawsAllImmediately() public {",
+      "line": 421,
+      "end_line": 441,
+      "sha256": "c348070ad7199468f6befc49952573b51c9da8f90888c8a6b52c7e8326c7d580"
+    },
+    {
+      "path": "test-foundry/deterministic/staking/StakeVaultV2.t.sol",
+      "anchor": "function test_OtherAuthorizedControllerCannotServiceLock() public {",
+      "line": 670,
+      "end_line": 694,
+      "sha256": "da92277723262966293ee04ad4a57c81eaed95e155b035adbada9c86d1d503e7"
+    },
+    {
+      "path": "test-foundry/deterministic/staking/StakeVaultV2.t.sol",
+      "anchor": "function test_DeauthorizedControllerCannotCreateServiceOrPayOut() public {",
+      "line": 696,
+      "end_line": 717,
+      "sha256": "4023a72be6104ac9b10321192adbd2841b57909033a470dc704e0ec761d1d418"
+    },
+    {
+      "path": "test-foundry/deterministic/staking/StakeVaultV2.t.sol",
+      "anchor": "function test_ReusedLockIdRecordsNewCreator() public {",
+      "line": 719,
+      "end_line": 735,
+      "sha256": "cb48b720e0a6a9eba78da70720f8019e1b81dea7477ca687c3661f41361d71bf"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/DisputeVerifierV2.t.sol",
+      "anchor": "function test_VerifyDisputeResolvesPaymentsSettledBeforeCutover() public {",
+      "line": 103,
+      "end_line": 112,
+      "sha256": "8409c53dd40505dd426b76f0fab9a1cba510b25ea8c50bbc5d786fc25dce2099"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/DisputeVerifierV2.t.sol",
+      "anchor": "function test_VerifyDisputeBindsThroughALaterCandidate() public {",
+      "line": 116,
+      "end_line": 123,
+      "sha256": "96c51eb1dc9bf1c02efc861e382fb862fd9b7edeaa955cda5e4fb7bd4c65815c"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/DisputeVerifierV2.t.sol",
+      "anchor": "function test_VerifyDisputeRejectsCandidatesNoneBoundToTheIntent() public {",
+      "line": 126,
+      "end_line": 139,
+      "sha256": "b6e95e41e1a38a1f3c767d869a6965eb32630f673d7e4e2e303569b79c545520"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/DisputeVerifierV2.t.sol",
+      "anchor": "function test_VerifyDisputeRejectsAnEmptyCandidateSet() public {",
+      "line": 141,
+      "end_line": 147,
+      "sha256": "8584510ceeb734db19be03ee84d33ad251a13fcd65e3eb02736afa6f3dff7473"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5.t.sol",
+      "anchor": "function test_BuyerProofFirstBlocksTheSellerProofOfTheSameTransfer() public {",
+      "line": 170,
+      "end_line": 179,
+      "sha256": "0d4fcffec424e12f2cf1d6ff4e481af0af7dfaa316ad526b1a5df1ee186b732b"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5.t.sol",
+      "anchor": "function test_SellerProofFirstBlocksTheBuyerProofOfTheSameTransfer() public {",
+      "line": 181,
+      "end_line": 190,
+      "sha256": "6d2ac87bb746f8d489c3f0a94dd771336d7ec0f5e22e671c01e5f19a2b0d5abe"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5.t.sol",
+      "anchor": "function test_ProofsWithNoCommonNullifierBothSettle() public {",
+      "line": 194,
+      "end_line": 200,
+      "sha256": "a38721a1c632e77343226183209847f3ac70ef7e972d2b7397cc643c4484eb0f"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5.t.sol",
+      "anchor": "function test_PaymentSettledBeforeCutoverCannotSettleAgain() public {",
+      "line": 205,
+      "end_line": 218,
+      "sha256": "7e9f44cec96806dfeb01b97e7ecb46e5126cc26cf3d9b661cdb8a84ab6da7050"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5.t.sol",
+      "anchor": "function test_RejectsEmptyZeroAndRepeatedNullifiers() public {",
+      "line": 222,
+      "end_line": 237,
+      "sha256": "c6649650018bb50d9c693b4f11fede6c2e45ef453c50864f380dd8a38fabc5f8"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5.t.sol",
+      "anchor": "function test_CapsTheReleaseAtTheIntentAmountAndKeepsTheAttestedAmount() public {",
+      "line": 323,
+      "end_line": 334,
+      "sha256": "8f4c0aff9a4b045a2012b08ab0672448f45f7ec27b900c303641181c5e6bcb85"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5Cutover.t.sol",
+      "anchor": "function test_GoldenTwoCandidateEvidenceBindsThroughTheSecondCandidate() public {",
+      "line": 261,
+      "end_line": 289,
+      "sha256": "8b78c16450579a3b6f9340379dfde3477999f74065627913319f1b4e7f42be87"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5Cutover.t.sol",
+      "anchor": "function test_GoldenDisputeEvidenceBindsAPaymentUPV4SettledBeforeTheCutover() public {",
+      "line": 292,
+      "end_line": 301,
+      "sha256": "8d478ec43a5736be7179d3d0acb7f3e40fb4354b5e57ea11b17cd68d2774b88a"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5Cutover.t.sol",
+      "anchor": "function test_UPV5RejectsAPaymentAttestationSignedForUPV4sDomain() public {",
+      "line": 345,
+      "end_line": 356,
+      "sha256": "1548f274f7d2b25ba66b87e66b33ce695659bf37becc30b216c13b24c62f367b"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5Cutover.t.sol",
+      "anchor": "function test_UPV4RejectsAPaymentAttestationSignedForUPV5sDomain() public {",
+      "line": 360,
+      "end_line": 381,
+      "sha256": "dda7037e4429774fc270b659648cb1e85aa28385613cad03ba84879e910cc00d"
+    },
+    {
+      "path": "test-foundry/deterministic/verifiers/UnifiedPaymentVerifierV5Cutover.t.sol",
+      "anchor": "function test_DisputeVerifierV2RejectsEvidenceSignedForTheOldDisputeVerifiersDomain() public {",
+      "line": 383,
+      "end_line": 397,
+      "sha256": "be87656f01e84563955c0c78238cf4810a502c9bc4a367c4a5bd86c807734966"
+    }
+  ]
+}

@@ -462,3 +462,24 @@ afterward; reject impossible states instead of handling them.
   `BASE_DEPLOY_PRIVATE_KEY`; its signer `0x84e113087C97Cd80eA9D78983D4B8Ff61ECa1929` was compromised on
   2026-10-28 and must never sign again.
 - For local dev: import Hardhat Account #0 into your wallet, then `yarn deploy:localhost`.
+
+## Payment lifecycle
+
+Code under these paths decides what can happen to a payment:
+
+- `contracts/*.sol`
+- `contracts/hooks/**`
+- `contracts/unifiedVerifier/**`
+- `contracts/registries/**`
+- `contracts/interfaces/**`
+- `contracts/oracles/**`
+- `contracts/lib/**`
+
+Its lifecycle is specified in Peer's payment lifecycle spec, which the team maintains,
+and the `payment-lifecycle` check compares every pull request with that spec. Before changing a
+status, a guard, who may act, where funds move, an emitted event or webhook, or a timeout there,
+read the entity's machine in the spec and change the spec in the same piece of work. Then put
+`Payment-Spec: <reference to the spec change>` in the pull request description, or
+`Payment-Spec: no-change (<reason>)` when the lifecycle is the same. A changed status enum,
+contract event or function, or webhook event also needs `.github/payment-lifecycle/manifest.json`
+refreshed in the same pull request.

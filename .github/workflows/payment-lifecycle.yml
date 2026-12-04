@@ -1,0 +1,33 @@
+name: Payment lifecycle
+
+# Fails a pull request that changes payment lifecycle surface or code that the payment lifecycle spec
+# cites, unless the spec moves with it. See AGENTS.md, "Payment lifecycle".
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payment-lifecycle-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  payment-lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Patch hosted action runtime
+        if: runner.environment == 'github-hosted' && runner.os == 'Linux'
+        uses: zkp2p/.github/actions/patch-node24@2d18c4a7aba9f63b1878b140852f275cac14f911
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          # The merge commit and its parents: the first parent is the base the check compares with.
+          fetch-depth: 2
+      - name: Compare with the payment lifecycle manifest
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 .github/payment-lifecycle/drift.py --manifest .github/payment-lifecycle/manifest.json --base HEAD^1
