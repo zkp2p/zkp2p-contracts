@@ -98,6 +98,15 @@ BASE_FORK_RPC_URL="https://base-rpc.publicnode.com" \
   forge test --match-path 'test-foundry/fork/NullifierRegistryV3BaseFork.t.sol' -vv
 ```
 
+`PostQuantumBaseFork.t.sol` also forks the latest Base block. Through the live OrchestratorV4, EscrowV2, registries and settlement policy it settles one order with secp256k1 signatures and one with hybrid signatures (a `PQSigner` gating service and a `PQSigner`-only witness set, each on its own payment method), rejects a classical-only and a forged proof on the post-quantum route, and logs the gas of `signalIntent` and `fulfillIntent` for both:
+
+```bash
+BASE_FORK_RPC_URL="https://base-rpc.publicnode.com" \
+  forge test --match-path 'test-foundry/fork/PostQuantumBaseFork.t.sol' -vv
+```
+
+`test-foundry/fixtures/SlhDsaSha2128sVectors.sol` holds SLH-DSA-SHA2-128s signatures from two independent implementations (noble post-quantum and OpenSSL 3.5); `SlhDsaSha2128s.t.sol` and `PQSigner.t.sol` verify against them without ffi. Tests that need a post-quantum signature of a hash computed in the test (`PostQuantumSettlement.t.sol`, the fork rehearsal) sign through `test-foundry/ffi/slh-dsa.mjs`, which takes about 1.4 seconds a signature.
+
 `test-foundry/fixtures/upv5-golden-vector.json` is the UPV5 payment and dispute vector shared byte for byte with the attestation service. `UnifiedPaymentVerifierV5Cutover.t.sol` embeds its values; change both together.
 
 ## Expected local runtimes
